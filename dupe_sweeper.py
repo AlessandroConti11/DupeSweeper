@@ -5,14 +5,19 @@ Dedupe - trova i file duplicati in una cartella (e sottocartelle) e sposta le co
 Avvio:  python dedupe_gui.py
 """
 
+import base64
 import datetime
 import math
 import os
 import queue
+import re
 import subprocess
 import sys
+import tarfile
 import threading
 import tkinter as tk
+import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -41,6 +46,14 @@ TEXT_EXTS = {
     ".log", ".ini", ".cfg", ".conf", ".yml", ".yaml", ".toml", ".sql", ".sh", ".bat",
     ".c", ".h", ".cpp", ".java", ".ts", ".rtf", ".srt",
 }
+PDF_EXTS = {".pdf"}
+OFFICE_EXTS = {".docx", ".docm", ".xlsx", ".xlsm", ".pptx", ".pptm"}
+OLD_OFFICE_EXTS = {".doc", ".xls", ".ppt"}
+ARCHIVE_EXTS = {".zip", ".tar", ".tgz", ".gz", ".bz2", ".xz"}
+AUDIO_EXTS = {
+    ".mp3", ".flac", ".ogg", ".oga", ".opus", ".m4a", ".aac", ".wav", ".wma", ".aif", ".aiff",
+}
+PREVIEW_CHARS = 6000  # massimo testo mostrato nell'anteprima
 
 APP_TITLE = "Dedupe - file duplicati"
 COLOR_KEEP = "#1a7f37"
@@ -60,6 +73,235 @@ def file_size(p: Path) -> int:
         return p.stat().st_size
     except OSError:
         return 0
+
+
+class MissingDep(Exception):
+    """Manca una libreria opzionale necessaria per l'anteprima."""
+
+    def __init__(self, package):
+        super().__init__(package)
+        self.package = package
+
+
+# ---------------------------------------------------------------- estrattori
+# Ognuno ritorna (testo, dettaglio_breve) oppure, per il PDF, (png_bytes, dettaglio).
+
+def _iter_paragraphs(zf, name, para_tag, text_tag):
+    """Itera i paragrafi di un XML dentro uno zip senza caricarlo tutto in memoria."""
+    texts = []
+    with zf.open(name) as f:
+        for _ev, el in ET.iterparse(f, events=("end",)):
+            if el.tag == text_tag:
+                texts.append(el.text or "")
+            elif el.tag == para_tag:
+                line = "".join(texts).strip()
+                texts = []
+                el.clear()
+                if line:
+                    yield line
+
+
+def extract_docx(path):
+    w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    out, total = [], 0
+    with zipfile.ZipFile(path) as z:
+        for line in _iter_paragraphs(z, "word/document.xml", w + "p", w + "t"):
+            out.append(line)
+            total += len(line)
+            if total > PREVIEW_CHARS:
+                break
+    return ("\n\n".join(out) or "(documento senza testo)"), "documento Word"
+
+
+def extract_pptx(path):
+    a = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    out, total = [], 0
+    with zipfile.ZipFile(path) as z:
+        slides = sorted(
+            (n for n in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)),
+            key=lambda n: int(re.findall(r"\d+", n)[-1]),
+        )
+        for n in slides:
+            if total > PREVIEW_CHARS:
+                break
+            out.append(f"— Diapositiva {re.findall(r'[0-9]+', n)[-1]} —")
+            for line in _iter_paragraphs(z, n, a + "p", a + "t"):
+                out.append(line)
+                total += len(line)
+    n_sl = len(slides)
+    return ("\n".join(out) or "(presentazione senza testo)"), f"{n_sl} diapositiv{'a' if n_sl == 1 else 'e'}"
+
+
+def _col_index(ref):
+    letters = re.match(r"[A-Z]+", ref or "")
+    n = 0
+    for ch in letters.group(0) if letters else "A":
+        n = n * 26 + (ord(ch) - 64)
+    return n - 1
+
+
+def extract_xlsx(path, max_rows=40, max_cols=12):
+    m = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    rel = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+    with zipfile.ZipFile(path) as z:
+        names = set(z.namelist())
+        wb = ET.fromstring(z.read("xl/workbook.xml"))
+        sheets = [(s.get("name"), s.get(rel + "id")) for s in wb.iter(m + "sheet")]
+
+        target = None
+        if sheets and "xl/_rels/workbook.xml.rels" in names:
+            for r in ET.fromstring(z.read("xl/_rels/workbook.xml.rels")):
+                if r.get("Id") == sheets[0][1]:
+                    t = r.get("Target", "")
+                    target = t.lstrip("/") if t.startswith("/") else "xl/" + t
+        if target not in names:
+            target = "xl/worksheets/sheet1.xml"
+
+        shared = []
+        if "xl/sharedStrings.xml" in names:
+            with z.open("xl/sharedStrings.xml") as f:
+                for _ev, el in ET.iterparse(f, events=("end",)):
+                    if el.tag == m + "si":
+                        shared.append("".join(t.text or "" for t in el.iter(m + "t")))
+                        el.clear()
+                        if len(shared) >= 5000:
+                            break
+
+        rows = []
+        with z.open(target) as f:
+            for _ev, el in ET.iterparse(f, events=("end",)):
+                if el.tag != m + "row":
+                    continue
+                cells = {}
+                for c in el.iter(m + "c"):
+                    idx = _col_index(c.get("r"))
+                    if idx >= max_cols:
+                        continue
+                    t, v = c.get("t"), c.find(m + "v")
+                    if t == "s" and v is not None and v.text and int(v.text) < len(shared):
+                        val = shared[int(v.text)]
+                    elif t == "inlineStr":
+                        val = "".join(x.text or "" for x in c.iter(m + "t"))
+                    elif t == "b" and v is not None:
+                        val = "VERO" if v.text == "1" else "FALSO"
+                    else:
+                        val = v.text if v is not None and v.text else ""
+                    cells[idx] = val
+                if cells:
+                    rows.append(" | ".join(cells.get(i, "") for i in range(max(cells) + 1)))
+                el.clear()
+                if len(rows) >= max_rows:
+                    break
+
+    head = "Fogli: " + ", ".join(n for n, _ in sheets) if sheets else ""
+    first = f"\n\n[{sheets[0][0]}] (prime {max_rows} righe)\n" if sheets else "\n\n"
+    return head + first + ("\n".join(rows) or "(foglio vuoto)"), f"{len(sheets)} foglio" if len(sheets) == 1 else f"{len(sheets)} fogli"
+
+
+def extract_pdf(path, maxw, maxh):
+    try:
+        try:
+            import pymupdf as fitz
+        except ImportError:
+            import fitz
+    except ImportError:
+        raise MissingDep("pymupdf") from None
+    doc = fitz.open(str(path))
+    try:
+        if doc.needs_pass:
+            return None, "PDF protetto da password"
+        pages = doc.page_count
+        page = doc[0]
+        zoom = min(maxw / page.rect.width, maxh / page.rect.height)
+        zoom = max(0.2, min(zoom, 3.0))
+        png = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False).tobytes("png")
+    finally:
+        doc.close()
+    return png, ("1 pagina" if pages == 1 else f"{pages} pagine")
+
+
+def extract_archive(path, max_entries=150):
+    lines, total = [], 0
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as z:
+            infos = [i for i in z.infolist() if not i.is_dir()]
+        total = len(infos)
+        size = sum(i.file_size for i in infos)
+        lines = [f"{fmt_size(i.file_size):>10}  {i.filename}" for i in infos[:max_entries]]
+        head = f"{total} file, {fmt_size(size)} decompressi\n\n"
+    else:
+        try:
+            with tarfile.open(path) as t:
+                for m in t:
+                    if not m.isfile():
+                        continue
+                    total += 1
+                    if total <= max_entries:
+                        lines.append(f"{fmt_size(m.size):>10}  {m.name}")
+                    elif total > max_entries * 10:
+                        break
+        except tarfile.TarError:
+            return "Non è un archivio con più file (o formato non supportato).\nUsa “Apri”.", "archivio"
+        head = f"Almeno {total} file\n\n" if total > max_entries * 10 else f"{total} file\n\n"
+    if total > max_entries:
+        lines.append(f"… e altri {total - max_entries} file")
+    return head + "\n".join(lines), "archivio"
+
+
+def _fmt_duration(sec):
+    sec = int(round(sec))
+    h, rem = divmod(sec, 3600)
+    m, s = divmod(rem, 60)
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
+def extract_audio(path):
+    try:
+        import mutagen
+    except ImportError:
+        if path.suffix.lower() == ".wav":  # fallback senza librerie
+            import wave
+
+            with wave.open(str(path), "rb") as w:
+                dur = w.getnframes() / float(w.getframerate())
+                text = (f"Durata: {_fmt_duration(dur)}\nFrequenza: {w.getframerate()} Hz\n"
+                        f"Canali: {w.getnchannels()}")
+            return text, _fmt_duration(dur)
+        raise MissingDep("mutagen") from None
+
+    try:
+        f = mutagen.File(str(path), easy=True)
+    except Exception:  # noqa: BLE001
+        f = mutagen.File(str(path))
+    if f is None or f.info is None:
+        return "Formato audio non riconosciuto.", "audio"
+
+    info = f.info
+    lines = []
+    length = getattr(info, "length", None)
+    if length:
+        lines.append(f"Durata: {_fmt_duration(length)}")
+    if getattr(info, "bitrate", 0):
+        lines.append(f"Bitrate: {int(info.bitrate / 1000)} kbps")
+    if getattr(info, "sample_rate", 0):
+        lines.append(f"Frequenza: {info.sample_rate} Hz")
+    if getattr(info, "channels", 0):
+        lines.append(f"Canali: {info.channels}")
+
+    tags = []
+    if f.tags:
+        labels = [("title", "Titolo"), ("artist", "Artista"), ("album", "Album"),
+                  ("date", "Anno"), ("genre", "Genere"), ("tracknumber", "Traccia")]
+        for key, label in labels:
+            try:
+                val = f.tags.get(key)
+            except Exception:  # noqa: BLE001
+                val = None
+            if val:
+                tags.append(f"{label}: {', '.join(map(str, val)) if isinstance(val, list) else val}")
+    if tags:
+        lines += [""] + tags
+    return "\n".join(lines) or "Nessun dettaglio disponibile.", (_fmt_duration(length) if length else "audio")
 
 
 class App(tk.Tk):
@@ -431,22 +673,41 @@ class App(tk.Tk):
             info += "\n(file non accessibile)"
 
         ext = path.suffix.lower()
+        extra = None
         try:
             if ext in IMAGE_EXTS and HAVE_PIL:
                 dims = self._preview_image_pil(path)
-                info += f" · {dims[0]}×{dims[1]} px"
+                extra = f"{dims[0]}×{dims[1]} px"
             elif ext in TK_NATIVE_IMAGE_EXTS:
                 self._preview_image_tk(path)
             elif ext in TEXT_EXTS:
                 self._preview_text(path)
+            elif ext in PDF_EXTS:
+                extra = self._preview_pdf(path)
+            elif ext in OFFICE_EXTS:
+                extra = self._preview_office(path, ext)
+            elif ext in ARCHIVE_EXTS:
+                text, extra = extract_archive(path)
+                self._show_text(text)
+            elif ext in AUDIO_EXTS:
+                text, extra = extract_audio(path)
+                self._show_text(text)
+            elif ext in OLD_OFFICE_EXTS:
+                self._note(f"I vecchi file Office ({ext}) non hanno un'anteprima integrata.\n"
+                           "Usa “Apri” per vederlo con il programma associato.")
             elif ext in IMAGE_EXTS or ext in {".jpg", ".jpeg", ".bmp", ".webp", ".tif", ".tiff"}:
                 self._note("Per l'anteprima di questo tipo di immagine serve Pillow:\n"
                            "pip install pillow\n\nOppure usa “Apri”.")
             else:
                 self._note(f"Anteprima non disponibile per i file {ext or 'senza estensione'}.\n"
                            "Usa “Apri” per vederlo con il programma associato.")
+        except MissingDep as e:
+            self._note(f"Per questa anteprima serve la libreria {e.package}:\n"
+                       f"pip install {e.package}\n\nOppure usa “Apri”.")
         except Exception as e:  # noqa: BLE001
             self._note(f"Anteprima non disponibile.\n({e})")
+        if extra:
+            info += f" · {extra}"
         self.pv_info.configure(text=info)
 
     def _note(self, text):
@@ -484,12 +745,35 @@ class App(tk.Tk):
         if b"\x00" in data:
             self._note("File binario: anteprima non disponibile.\nUsa “Apri”.")
             return
-        text = data.decode("utf-8", errors="replace")
+        self._show_text(data.decode("utf-8", errors="replace"))
+
+    def _show_text(self, text):
         self.pv_text.configure(state="normal")
         self.pv_text.delete("1.0", "end")
-        self.pv_text.insert("1.0", text)
+        self.pv_text.insert("1.0", text[: PREVIEW_CHARS * 2])
         self.pv_text.configure(state="disabled")
         self.pv_text.pack(fill="both", expand=True)
+
+    def _preview_pdf(self, path):
+        maxw, maxh = self._pv_box()
+        data, extra = extract_pdf(path, maxw, maxh)
+        if data is None:
+            self._note(extra + ".\nUsa “Apri” per vederlo.")
+            return extra
+        self._photo = tk.PhotoImage(data=base64.b64encode(data).decode("ascii"))
+        self.pv_image.configure(image=self._photo)
+        self.pv_image.pack(fill="both", expand=True)
+        return extra
+
+    def _preview_office(self, path, ext):
+        if ext in {".docx", ".docm"}:
+            text, extra = extract_docx(path)
+        elif ext in {".xlsx", ".xlsm"}:
+            text, extra = extract_xlsx(path)
+        else:
+            text, extra = extract_pptx(path)
+        self._show_text(text)
+        return extra
 
     def _open_file(self):
         p = self._pv_path
