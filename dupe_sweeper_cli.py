@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-Dedupe CLI - ricerca e gestione dei file duplicati.
+Dedupe CLI - duplicate file search and management.
 
-Utilizza dupe_sweeper_core per tutta la logica di deduplicazione,
-supportando filtri per estensione, dry-run, auto-keep e copia dei file mantenuti.
+Uses dupe_sweeper_core for all deduplication logic,
+supporting extension filters, dry-runs, auto-keep, and copying of kept files.
 """
 
 import argparse
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import dupe_sweeper_core as core
 
-# Estensioni predefinite importate dalla gui per coerenza (opzionali ma utili)
+# Predefined extensions imported from gui for consistency (optional but useful)
 PDF_EXTS = {".pdf"}
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".ico", ".heic", ".heif"}
 TEXT_EXTS = {
@@ -28,17 +28,17 @@ VIDEO_EXTS = {".mp4", ".mkv", ".avi", ".mov", ".wmv", ".webm", ".m4v", ".mpeg", 
 
 FILTER_PRESETS = {
     "pdf": PDF_EXTS,
-    "immagini": IMAGE_EXTS,
+    "images": IMAGE_EXTS,
     "office": OFFICE_EXTS | OLD_OFFICE_EXTS,
-    "testo": TEXT_EXTS,
+    "text": TEXT_EXTS,
     "audio": AUDIO_EXTS,
     "video": VIDEO_EXTS,
-    "archivi": ARCHIVE_EXTS,
+    "archives": ARCHIVE_EXTS,
 }
 
 
 def fmt_size(n: int) -> str:
-    """Formatta una dimensione espressa in byte."""
+    """Format a size expressed in bytes."""
     size = float(n)
     for unit in ("B", "KB", "MB", "GB", "TB"):
         if size < 1024 or unit == "TB":
@@ -48,7 +48,7 @@ def fmt_size(n: int) -> str:
 
 
 def file_size(path: Path) -> int:
-    """Restituisce la dimensione di un file."""
+    """Return the size of a file."""
     try:
         return path.stat().st_size
     except OSError:
@@ -56,13 +56,13 @@ def file_size(path: Path) -> int:
 
 
 def progress(stage: str, done: int, total: int):
-    """Visualizza l'avanzamento delle operazioni coerentemente con gli stati del core."""
+    """Display operation progress consistently with core states."""
     if stage == "scan":
-        message = f"Scansione: {done} file esaminati"
+        message = f"Scanning: {done} files examined"
     elif stage == "hash":
-        message = f"Calcolo impronte (hash): {done}/{total}"
+        message = f"Calculating hashes: {done}/{total}"
     elif stage == "apply":
-        message = f"Applicazione piano: {done}/{total}"
+        message = f"Applying plan: {done}/{total}"
     else:
         return
 
@@ -70,22 +70,22 @@ def progress(stage: str, done: int, total: int):
 
 
 def choose_keep(group: list[Path], auto_keep: bool) -> Path:
-    """Permette di scegliere quale file mantenere nel gruppo."""
+    """Allow choosing which file to keep in the group."""
     default = group[0]
 
     if auto_keep or len(group) < 2:
         return default
 
-    print("\nScegli quale file mantenere:")
+    print("\nChoose which file to keep:")
     for i, path in enumerate(group, start=1):
-        marker = " [consigliato]" if path == default else ""
+        marker = " [recommended]" if path == default else ""
         print(f"  {i}) {path}{marker}")
 
     while True:
         try:
-            choice = input(f"Scelta [1-{len(group)}, INVIO per 1]: ").strip()
+            choice = input(f"Choice [1-{len(group)}, ENTER for 1]: ").strip()
         except EOFError:
-            print("\nInput terminato. Utilizzo il candidato consigliato.")
+            print("\nInput ended. Using recommended candidate.")
             return default
 
         if not choice:
@@ -98,25 +98,25 @@ def choose_keep(group: list[Path], auto_keep: bool) -> Path:
         except ValueError:
             pass
 
-        print(f"Scelta non valida. Inserisci un numero tra 1 e {len(group)}.")
+        print(f"Invalid choice. Enter a number between 1 and {len(group)}.")
 
 
 def display_group(index: int, group: list[Path], keep: Path, copy_keep: bool):
-    """Visualizza un gruppo di duplicati e l'azione pianificata."""
-    print(f"\n=== Gruppo {index}: {len(group)} file uguali ===")
+    """Display a duplicate group and the planned action."""
+    print(f"\n=== Group {index}: {len(group)} identical files ===")
     for path in group:
         size = fmt_size(file_size(path))
         if path == keep:
-            action = "TIENI"
+            action = "KEEP"
             if copy_keep:
-                action += " + COPIA"
+                action += " + COPY"
         else:
-            action = "SPOSTA"
+            action = "MOVE"
         print(f"  {action:<14} {size:>10}  {path}")
 
 
 def build_plan(groups: list[list[Path]], auto_keep: bool, copy_keep: bool):
-    """Costruisce il piano di deduplicazione interagendo con l'utente."""
+    """Build the deduplication plan by interacting with the user."""
     plan = []
     for index, group in enumerate(groups, start=1):
         keep = choose_keep(group, auto_keep)
@@ -127,16 +127,16 @@ def build_plan(groups: list[list[Path]], auto_keep: bool, copy_keep: bool):
 
 
 def confirm_apply() -> bool:
-    """Richiede conferma prima di procedere con lo spostamento/copia."""
+    """Request confirmation before proceeding with move/copy."""
     try:
-        answer = input("\nConfermi l'operazione? [y/N]: ").strip().lower()
+        answer = input("\nConfirm operation? [y/N]: ").strip().lower()
     except EOFError:
         return False
-    return answer in {"y", "yes", "s", "si", "sì"}
+    return answer in {"y", "yes"}
 
 
 def parse_extensions(ext_arg: str) -> set:
-    """Converte una stringa di estensioni separate da virgola in un set normalizzato."""
+    """Convert a comma-separated extension string into a normalized set."""
     extensions = set()
     for item in ext_arg.split(","):
         item = item.strip().lower()
@@ -150,56 +150,56 @@ def parse_extensions(ext_arg: str) -> set:
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Trova e gestisce i file duplicati sfruttando il core unificato."
+        description="Find and manage duplicate files using the unified core."
     )
     parser.add_argument(
         "folder",
         type=Path,
-        help="Cartella di partenza",
+        help="Starting folder",
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Mostra il piano senza modificare i file",
+        help="Show the plan without modifying files",
     )
     parser.add_argument(
         "--no-copy-keep",
         action="store_true",
-        help="Non copiare in .ignore i file mantenuti",
+        help="Do not copy kept files to .ignore",
     )
     parser.add_argument(
         "--auto-keep",
         action="store_true",
-        help="Mantiene automaticamente il candidato suggerito",
+        help="Automatically keep the suggested candidate",
     )
     parser.add_argument(
         "--yes",
         action="store_true",
-        help="Applica il piano senza chiedere conferma finale",
+        help="Apply the plan without asking for final confirmation",
     )
     parser.add_argument(
         "--filter",
         type=str,
-        help="Filtra per preset (es. pdf, immagini, office, testo, audio, video, archivi) "
-             "oppure estensioni personalizzate separate da virgola (es. .jpg,.png)",
+        help="Filter by preset (e.g. pdf, images, office, text, audio, video, archives) "
+             "or custom comma-separated extensions (e.g. .jpg,.png)",
     )
     parser.add_argument(
         "--exclude",
         action="append",
         default=[],
-        metavar="CARTELLA",
-        help="Cartella da escludere dalla ricerca: un nome (es. node_modules, .git), che vale a "
-             "qualsiasi livello, oppure un percorso (assoluto o relativo alla cartella di "
-             "partenza). Si può ripetere: --exclude .git --exclude node_modules",
+        metavar="FOLDER",
+        help="Folder to exclude from search: a name (e.g. node_modules, .git), valid at "
+             "any level, or a path (absolute or relative to starting folder). "
+             "Can be repeated: --exclude .git --exclude node_modules",
     )
 
     args = parser.parse_args()
     root = args.folder.expanduser().resolve()
 
     if not root.is_dir():
-        parser.error(f"'{root}' non è una cartella valida.")
+        parser.error(f"'{root}' is not a valid directory.")
 
-    # Risoluzione dei filtri coerente con le specifiche del core
+    # Resolution of filters consistent with core specifications
     extensions = None
     if args.filter:
         filter_lower = args.filter.strip().lower()
@@ -208,7 +208,7 @@ def main():
         else:
             extensions = parse_extensions(args.filter)
             if not extensions:
-                parser.error("Il filtro specificato non contiene estensioni valide.")
+                parser.error("The specified filter does not contain valid extensions.")
 
     excluded_folders = [item.strip() for item in args.exclude if item.strip()]
 
@@ -216,21 +216,21 @@ def main():
     ignore_dir = root / core.IGNORE_DIR_NAME
 
     print("=" * 65)
-    print(" DEDUPE CLI - Ricerca file duplicati")
+    print(" DEDUPE CLI - Duplicate file search")
     print("=" * 65)
-    print(f"\nCartella: {root}")
-    print(f"Destinazione: {ignore_dir}")
-    print(f"Copia file mantenuti: {'Sì' if copy_keep else 'No'}")
+    print(f"\nFolder: {root}")
+    print(f"Destination: {ignore_dir}")
+    print(f"Copy kept files: {'Yes' if copy_keep else 'No'}")
     if extensions is not None:
-        print(f"Filtro estensioni: {', '.join(sorted(extensions))}")
+        print(f"Extension filter: {', '.join(sorted(extensions))}")
     else:
-        print("Filtro estensioni: Tutti i file")
+        print("Extension filter: All files")
     if excluded_folders:
-        print(f"Cartelle escluse: {', '.join(excluded_folders)}")
+        print(f"Excluded folders: {', '.join(excluded_folders)}")
 
     try:
-        # 1. Ricerca duplicati tramite il core aggiornato
-        print("\nRicerca duplicati in corso...\n")
+        # 1. Search duplicates using the updated core
+        print("\nSearching for duplicates...\n")
         groups = core.find_duplicates(
             root,
             progress=progress,
@@ -240,7 +240,7 @@ def main():
         print("\n")
 
         if not groups:
-            print("Nessun file duplicato trovato.")
+            print("No duplicate files found.")
             return 0
 
         n_groups = len(groups)
@@ -248,14 +248,14 @@ def main():
         saved = sum(file_size(group[0]) * (len(group) - 1) for group in groups)
 
         print("=" * 65)
-        print(" RISULTATI")
+        print(" RESULTS")
         print("=" * 65)
-        print(f"Gruppi individuati:       {n_groups}")
-        print(f"File duplicati:           {n_duplicates}")
-        print(f"Spazio recuperabile:      {fmt_size(saved)}")
+        print(f"Groups identified:        {n_groups}")
+        print(f"Duplicate files:          {n_duplicates}")
+        print(f"Recoverable space:        {fmt_size(saved)}")
 
-        # 2. Costruzione del piano
-        print("\nPreparazione piano di deduplicazione...")
+        # 2. Plan construction
+        print("\nPreparing deduplication plan...")
         plan = build_plan(
             groups,
             auto_keep=args.auto_keep,
@@ -266,25 +266,25 @@ def main():
         total_move = sum(len(dups) for _, dups in plan)
 
         print("\n" + "=" * 65)
-        print(" RIEPILOGO OPERAZIONE")
+        print(" OPERATION SUMMARY")
         print("=" * 65)
-        print(f"Gruppi:                   {n_groups}")
-        print(f"File da spostare:         {total_move}")
-        print(f"File da copiare:          {total_copy}")
-        print(f"Destinazione:             {ignore_dir}")
+        print(f"Groups:                   {n_groups}")
+        print(f"Files to move:            {total_move}")
+        print(f"Files to copy:            {total_copy}")
+        print(f"Destination:              {ignore_dir}")
 
         # 3. Dry-run
         if args.dry_run:
-            print("\n[dry-run] Nessuna modifica effettuata.")
+            print("\n[dry-run] No changes made.")
             return 0
 
-        # 4. Conferma
+        # 4. Confirmation
         if not args.yes and not confirm_apply():
-            print("\nOperazione annullata dall'utente.")
+            print("\nOperation cancelled by user.")
             return 0
 
-        # 5. Applicazione piano tramite il core
-        print("\nApplicazione piano in corso...\n")
+        # 5. Plan application via core
+        print("\nApplying plan...\n")
         moved, copied, errors = core.apply_plan(
             root,
             plan,
@@ -293,27 +293,27 @@ def main():
         )
 
         print("\n\n" + "=" * 65)
-        print(" OPERAZIONE COMPLETATA")
+        print(" OPERATION COMPLETED")
         print("=" * 65)
-        print(f"File spostati:            {moved}")
-        print(f"File copiati:             {copied}")
-        print(f"Errori:                   {len(errors)}")
+        print(f"Files moved:              {moved}")
+        print(f"Files copied:             {copied}")
+        print(f"Errors:                   {len(errors)}")
 
         if errors:
-            print("\nDettaglio errori:")
+            print("\nError details:")
             for error in errors:
-                print(f"  [ERRORE] {error}")
+                print(f"  [ERROR] {error}")
 
         return 1 if errors else 0
 
     except core.Cancelled:
-        print("\nOperazione annullata.")
+        print("\nOperation cancelled.")
         return 130
     except KeyboardInterrupt:
-        print("\n\nOperazione interrotta dall'utente.")
+        print("\n\nOperation interrupted by user.")
         return 130
     except OSError as error:
-        print(f"\n[ERRORE] {error}", file=sys.stderr)
+        print(f"\n[ERROR] {error}", file=sys.stderr)
         return 1
 
 
