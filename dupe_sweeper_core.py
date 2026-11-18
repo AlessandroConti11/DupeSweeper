@@ -16,6 +16,8 @@ IGNORE_DIR_NAME = ".ignore"
 CHUNK_SIZE = 1024 * 1024  # 1 MiB
 SYSTEM_FILENAMES = {"thumbs.db", "desktop.ini", ".ds_store"}
 DEFAULT_THREADS = 2
+PARTIAL_SIZE = 64 * 1024       # byte letti per lo scarto veloce (inizio del file) - 64 kB
+PARTIAL_MIN_SIZE = 128 * 1024  # lo scarto veloce si applica solo ai file più grandi di così - 128 kB
 
 
 class Cancelled(Exception):
@@ -34,6 +36,14 @@ def file_hash(path: Path, cancel=None) -> str:
         while chunk := f.read(CHUNK_SIZE):
             _check(cancel)
             h.update(chunk)
+    return h.hexdigest()
+
+
+def partial_hash(path: Path) -> str:
+    """SHA-256 dei soli primi PARTIAL_SIZE byte: serve a scartare in fretta i file diversi."""
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        h.update(f.read(PARTIAL_SIZE))
     return h.hexdigest()
 
 
@@ -178,13 +188,38 @@ def find_duplicates(
         progress("scan", seen, 0)
 
     # 2) hash solo dei file ammessi che condividono la dimensione con almeno un altro.
+    #    Scarto veloce: per i file più grandi di PARTIAL_MIN_SIZE si confrontano prima solo i
+    #    primi PARTIAL_SIZE byte; chi ha un'impronta iniziale unica non può essere un duplicato
+    #    e non viene letto per intero. Per dichiarare due file uguali conta sempre e solo
+    #    l'impronta completa, quindi il risultato non cambia. L'avanzamento resta "hash":
+    #    ogni file candidato fa avanzare il contatore una sola volta, scartato o letto.
     candidates = [p for paths in by_size.values() if len(paths) > 1 for p in paths]
     total = len(candidates)
     done = 0
     groups = []
-    for paths in by_size.values():
+    for size, paths in by_size.items():
         if len(paths) < 2:
             continue
+
+        if size > PARTIAL_MIN_SIZE:
+            by_head = defaultdict(list)
+            for p in paths:
+                _check(cancel)
+                try:
+                    by_head[partial_hash(p)].append(p)
+                except OSError:
+                    done += 1  # file non leggibile: lo saltiamo
+                    if progress:
+                        progress("hash", done, total)
+            paths = []
+            for group in by_head.values():
+                if len(group) > 1:
+                    paths.extend(group)  # inizio uguale: serve l'impronta completa
+                else:
+                    done += 1  # inizio unico: non può essere un duplicato
+                    if progress:
+                        progress("hash", done, total)
+
         by_hash = defaultdict(list)
         for p in paths:
             _check(cancel)
