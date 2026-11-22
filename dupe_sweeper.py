@@ -2,7 +2,15 @@
 """
 Dedupe - trova i file duplicati in una cartella (e sottocartelle) e sposta le copie in .ignore.
 
+WINDOWS
 python -m PyInstaller --clean --noconfirm --onedir --noconsole --name DupeSweeper --icon dupe_sweeper.ico --add-data "locale;locale" --add-data "dupe_sweeper.ico;." .\dupe_sweeper.py
+
+LINUX
+python3 -m PyInstaller --clean --noconfirm --onedir --noconsole --name DupeSweeper --add-data "locale:locale" --add-data "dupe_sweeper.png:." dupe_sweeper.py
+download https://github.com/AppImage/appimagetool/releases --> appimagetool-x86_64.AppImage
+ARCH=x86_64 ./appimagetool-x86_64.AppImage DupeSweeper.AppDir DupeSweeper-x86_64.AppImage
+
+
  
 Avvio:  python dupe_sweeper.py
 """
@@ -891,12 +899,18 @@ class SettingsDialog(tk.Toplevel):
 # -------------------------------------------------------------- app principale
 class App(tk.Tk):
     def __init__(self):
-        super().__init__()
+        super().__init__(className="DupeSweeper")
         if sys.platform.startswith("win"):
             try:
                 self.iconbitmap(default=str(_resource_path("dupe_sweeper.ico")))
             except tk.TclError:
                 pass  # icona mancante o non valida: si usa quella di default
+        if not sys.platform.startswith("win"):
+            try:
+                self._icon_img = tk.PhotoImage(file=str(_resource_path("dupe_sweeper.png")))
+                self.iconphoto(True, self._icon_img)
+            except tk.TclError:
+                pass
         self.settings = load_settings()
         self.lang = set_language(self._resolve_language())
         self.theme_name = self._resolve_theme()

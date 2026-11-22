@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=DupeSweeper
+Comment=Find and manage duplicate files
+Exec=DupeSweeper
+Icon=dupe_sweeper
+Categories=Utility;
+Terminal=false
