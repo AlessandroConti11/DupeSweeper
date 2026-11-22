@@ -1,0 +1,5 @@
+# Anteprime (tutte opzionali)
+pillow>=10.0        # anteprima delle immagini
+pillow-heif>=0.16   # HEIC / HEIF
+pymupdf>=1.24       # anteprima dei PDF
+mutagen>=1.47       # informazioni sui file audio

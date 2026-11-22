@@ -10,7 +10,7 @@ import os
 import shutil
 import stat
 from collections import defaultdict
-from pathlib import Path
+from pathlib import Path 
 
 IGNORE_DIR_NAME = ".ignore"
 CHUNK_SIZE = 1024 * 1024  # 1 MiB

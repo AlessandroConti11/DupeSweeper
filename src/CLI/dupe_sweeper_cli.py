@@ -10,7 +10,12 @@ import argparse
 import sys
 from pathlib import Path
 
-import dupe_sweeper_core as core
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+  sys.path.insert(0, str(ROOT_DIR))
+
+import dupe_sweeper_core as core 
 
 # Predefined extensions imported from gui for consistency (optional but useful)
 PDF_EXTS = {".pdf"}
