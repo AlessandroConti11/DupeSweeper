@@ -233,6 +233,7 @@ class AppearanceMixin:
     
         self.tree.tag_configure("keep", foreground=p["keep"])
         self.tree.tag_configure("move", foreground=p["move"])
+        self.tree.tag_configure("skip", foreground=p["skip"])
         self.pv_text.configure(
             background=p["surface_alt"],
             foreground=p["fg"],
@@ -260,14 +261,14 @@ class AppearanceMixin:
     
     def _refresh_texts(self):
         dest = self.settings["ignore_dir_name"]
-        self.title(_("Dedupe - duplicate files"))
+        self.title(_("DupeSweeper - duplicate files"))
         self.lbl_folder.configure(text=_("Folder:"))
         self.btn_browse.configure(text=_("Browse…"))
         self.btn_scan.configure(text=_("Find duplicates"))
         self.btn_settings.configure(text=_("Settings…"))
         self.lbl_file_types.configure(text=_("File types:"))
         self.btn_custom_filter.configure(text=_("Extensions…"))
-        self.lbl_hint.configure(text=_("Click a file to preview; double-click (or “Keep this file”) to mark it as the one to keep."))
+        self.lbl_hint.configure(text=_("Click a file to preview; double-click (or “Keep this file”) to mark it as the one to keep; space bar or right-click to skip a group."))
     
         self.tree.heading("#0", text=_("File"))
         self.tree.heading("azione", text=_("Action"))
@@ -290,9 +291,7 @@ class AppearanceMixin:
                 self._draw_group(n)
             n_dups = sum(len(g["paths"]) - 1 for g in self.groups)
             saved = sum(file_size(g["paths"][0]) * (len(g["paths"]) - 1) for g in self.groups)
-            self.status_var.set(
-                _("{groups}, {dups} (≈ {saved} recoverable).").format(groups=ngettext("{n} group", "{n} groups", len(self.groups)).format(n=len(self.groups)), dups=ngettext("{n} duplicate file", "{n} duplicate files", n_dups).format(n=n_dups), saved=fmt_size(saved))
-            )
+            self.status_var.set(self._summary_text())
         elif not self.busy:
             self.status_var.set(_("Choose a folder and click “Find duplicates”."))
     

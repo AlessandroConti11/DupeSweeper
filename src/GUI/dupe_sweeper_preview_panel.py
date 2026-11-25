@@ -241,7 +241,7 @@ class PreviewPanelMixin:
             else:
                 subprocess.Popen(["xdg-open", str(p)])
         except Exception as e:  # noqa: BLE001
-            messagebox.showerror(_("Dedupe - duplicate files"), _("Unable to open file:\n{err}").format(err=e))
+            messagebox.showerror(_("DupeSweeper - duplicate files"), _("Unable to open file:\n{err}").format(err=e))
 
     def _show_in_folder(self):
         p = self._pv_path

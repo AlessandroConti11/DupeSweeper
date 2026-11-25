@@ -186,7 +186,7 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         self.filter_detail_label.pack(side="left", padx=(10, 0), fill="x", expand=True)
         self.filter_detail_label.bind("<Configure>", self._on_filter_detail_configure)
  
-        self.lbl_hint = ttk.Label(self, text=_("Click a file to preview; double-click (or “Keep this file”) to mark it as the one to keep."), style="Muted.TLabel")
+        self.lbl_hint = ttk.Label(self, text=_("Click a file to preview; double-click (or “Keep this file”) to mark it as the one to keep; space bar or right-click to skip a group."), style="Muted.TLabel")
         self.lbl_hint.pack(anchor="w", padx=12)
  
         paned = ttk.PanedWindow(self, orient="horizontal")
@@ -217,6 +217,10 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         mid.columnconfigure(0, weight=1)
         self.tree.bind("<Double-1>", self.on_double_click)
         self.tree.bind("<<TreeviewSelect>>", self.on_select)
+        self.tree.bind("<space>", self.on_toggle_skip)
+        self.tree.bind("<Button-3>", self.on_right_click)
+        if sys.platform == "darwin":
+            self.tree.bind("<Button-2>", self.on_right_click)  # tasto destro su macOS
  
         bottom = ttk.Frame(self)
         bottom.pack(fill="x", **pad)
@@ -280,7 +284,7 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
     def _edit_custom_extensions(self):
         current = ", ".join(sorted(self.custom_extensions))
         value = simpledialog.askstring(
-            _("Dedupe - duplicate files"),
+            _("DupeSweeper - duplicate files"),
             _("Enter extensions to compare, separated by commas.\nExample: .pdf, .jpg, .jpeg, .png"),
             initialvalue=current,
             parent=self,
@@ -301,7 +305,7 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
             if re.fullmatch(r"\.[a-z0-9][a-z0-9._+-]*", item):
                 extensions.add(item)
         if not extensions:
-            messagebox.showwarning(_("Dedupe - duplicate files"), _("Enter at least one valid extension, e.g. .pdf or .jpg."))
+            messagebox.showwarning(_("DupeSweeper - duplicate files"), _("Enter at least one valid extension, e.g. .pdf or .jpg."))
             if not self.custom_extensions:
                 self.current_filter_key = "all"
             self._sync_filter_ui()
@@ -326,7 +330,7 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         self.entry.configure(state="normal" if idle else "disabled")
         self.filter_combo.configure(state="readonly" if idle else "disabled")
         self.btn_custom_filter.configure(state="normal" if idle else "disabled")
-        self.btn_apply.configure(state="normal" if idle and self.groups else "disabled")
+        self.btn_apply.configure(state="normal" if idle and any(not g["skip"] for g in self.groups) else "disabled")
         self.btn_cancel.configure(state="normal" if self.busy else "disabled")
  
     # ------------------------------------------------------------- actions
@@ -347,7 +351,7 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
     def start_scan(self):
         folder = Path(self.folder_var.get().strip()).expanduser()
         if not folder.is_dir():
-            messagebox.showerror(_("Dedupe - duplicate files"), _("Please select a valid folder."))
+            messagebox.showerror(_("DupeSweeper - duplicate files"), _("Please select a valid folder."))
             return
         self.root_dir = folder.resolve()
         self.folder_var.set(str(self.root_dir))
@@ -355,7 +359,7 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
  
         extensions = self._selected_extensions()
         if extensions == set():
-            messagebox.showwarning(_("Dedupe - duplicate files"), _("The custom filter has no extensions."))
+            messagebox.showwarning(_("DupeSweeper - duplicate files"), _("The custom filter has no extensions."))
             return
         self._clear_results()
         if extensions is None:
@@ -387,15 +391,19 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         dest_name = self.settings.get("ignore_dir_name", core.IGNORE_DIR_NAME)
         plan = []
         for g in self.groups:
+            if g["skip"]:
+                continue
             dups = [p for p in g["paths"] if p != g["keep"]]
             plan.append((g["keep"], dups))
+        if not plan:
+            return
         n_move = sum(len(d) for __, d in plan)
         copy_keep = self.copy_keep_var.get()
         msg = ngettext("{n_move} file will be moved to:\n{dest_path}\n", "{n_move} files will be moved to:\n{dest_path}\n", n_move).format(n_move=n_move, dest_path=self.root_dir / dest_name)
         if copy_keep:
             msg += ngettext("and the {n_keep} kept file will also be copied there.\n", "and the {n_keep} kept files will also be copied there.\n", len(plan)).format(n_keep=len(plan))
         msg += _("\nProceed?")
-        if not messagebox.askyesno(_("Dedupe - duplicate files"), msg):
+        if not messagebox.askyesno(_("DupeSweeper - duplicate files"), msg):
             return
         self.status_var.set(_("Moving files…"))
         self._start_worker(
@@ -465,25 +473,25 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         elif kind == "apply":
             moved, copied, errors = data
             dest_name = self.settings.get("ignore_dir_name", core.IGNORE_DIR_NAME)
-            self._clear_results()
+            self._after_apply()
             msg = ngettext("Done: {moved} file moved, {copied} copied to {dest}.", "Done: {moved} files moved, {copied} copied to {dest}.", moved).format(moved=moved, copied=copied, dest=dest_name)
             self.status_var.set(msg)
             if errors:
                 messagebox.showwarning(
-                    _("Dedupe - duplicate files"),
+                    _("DupeSweeper - duplicate files"),
                     msg
                     + _("\n\nErrors:\n")
                     + "\n".join(errors[:15])
                     + ("\n…" if len(errors) > 15 else ""),
                 )
             else:
-                messagebox.showinfo(_("Dedupe - duplicate files"), msg)
+                messagebox.showinfo(_("DupeSweeper - duplicate files"), msg)
         elif kind == "cancelled":
             self._clear_results()
             self.status_var.set(_("Operation cancelled."))
         elif kind == "error":
             self.status_var.set(_("Error."))
-            messagebox.showerror(_("Dedupe - duplicate files"), _("An error occurred:\n{err}").format(err=data))
+            messagebox.showerror(_("DupeSweeper - duplicate files"), _("An error occurred:\n{err}").format(err=data))
  
     def _finish_busy(self):
         self.progress.stop()

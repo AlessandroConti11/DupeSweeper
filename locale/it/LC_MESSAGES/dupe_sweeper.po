@@ -1,28 +1,332 @@
 # Italian translations for Dedupe.
-# Copyright (C) 2026 Dedupe contributors
-# This file is distributed under the same license as the Dedupe project.
-#
 msgid ""
 msgstr ""
 "Project-Id-Version:  Dedupe\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-20 20:16+0100\n"
-"PO-Revision-Date: 2026-11-20 20:00+0100\n"
-"Last-Translator: Dedupe contributors\n"
+"POT-Creation-Date: 2026-11-24 21:20+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: it\n"
-"Language-Team: it <LL@li.org>\n"
+"Language-Team: it\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.13.1\n"
 
+msgid "All files"
+msgstr "Tutti i file"
 
+msgid "PDF"
+msgstr "PDF"
 
-#. TRANSLATORS: translate this as the name of your language, written in that language
+msgid "Images"
+msgstr "Immagini"
+
+msgid "Office documents"
+msgstr "Documenti Office"
+
+msgid "Text & code"
+msgstr "Testo e codice"
+
+msgid "Audio"
+msgstr "Audio"
+
+msgid "Video"
+msgstr "Video"
+
+msgid "Archives"
+msgstr "Archivi"
+
+msgid "Custom"
+msgstr "Personalizzato"
+
+msgid "DupeSweeper - duplicate files"
+msgstr "DupeSweeper - file duplicati"
+
+msgid "Folder:"
+msgstr "Cartella:"
+
+msgid "Browse…"
+msgstr "Sfoglia…"
+
+msgid "Find duplicates"
+msgstr "Cerca duplicati"
+
+msgid "Settings…"
+msgstr "Impostazioni…"
+
+msgid "File types:"
+msgstr "Tipi di file:"
+
+msgid "Extensions…"
+msgstr "Estensioni…"
+
+msgid ""
+"Click a file to preview; double-click (or “Keep this file”) to mark it as"
+" the one to keep; space bar or right-click to skip a group."
+msgstr ""
+"Clic su un file per l'anteprima; doppio clic (o \"Mantieni questo file\")"
+" per contrassegnarlo come quello da tenere; barra spaziatrice o fai clic "
+"con il pulsante destro del mouse per saltare un gruppo."
+
+#, fuzzy
+msgid "File"
+msgstr "File"
+
+msgid "Action"
+msgstr "Azione"
+
+msgid "Folder"
+msgstr "Cartella"
+
+msgid "Size"
+msgstr "Dimensione"
+
+msgid "Preview"
+msgstr "Anteprima"
+
+msgid "Keep this file"
+msgstr "Tieni questo file"
+
+msgid "Open"
+msgstr "Apri"
+
+msgid "Show in folder"
+msgstr "Mostra nella cartella"
+
+#, python-brace-format
+msgid "Also copy kept file to {dest}"
+msgstr "Copia anche il file tenuto in {dest}"
+
+msgid "Cancel"
+msgstr "Annulla"
+
+#, python-brace-format
+msgid "Apply (move to {dest})"
+msgstr "Applica (sposta in {dest})"
+
+msgid "Choose a folder and click “Find duplicates”."
+msgstr "Scegli una cartella e premi “Cerca duplicati”."
+
+msgid "DupeSweeper"
+msgstr "DupeSweeper"
+
+#, python-brace-format
+msgid "{name} ({count}): {exts}"
+msgstr "{name} ({count}): {exts}"
+
+msgid "All formats: no extension filter applied."
+msgstr "Tutti i formati: nessun filtro sulle estensioni."
+
+msgid ""
+"Enter extensions to compare, separated by commas.\n"
+"Example: .pdf, .jpg, .jpeg, .png"
+msgstr ""
+"Inserisci le estensioni da confrontare, separate da virgole.\n"
+"Esempio: .pdf, .jpg, .jpeg, .png"
+
+msgid "Enter at least one valid extension, e.g. .pdf or .jpg."
+msgstr "Inserisci almeno un'estensione valida, ad esempio .pdf o .jpg."
+
+msgid "Choose starting folder"
+msgstr "Scegli la cartella di partenza"
+
+msgid "Please select a valid folder."
+msgstr "Seleziona una cartella valida."
+
+msgid "The custom filter has no extensions."
+msgstr "Il filtro personalizzato non contiene estensioni."
+
+#, python-brace-format
+msgid "Scanning ({filter})…"
+msgstr "Scansione in corso ({filter})…"
+
+#, python-brace-format
+msgid ""
+"{n_move} file will be moved to:\n"
+"{dest_path}\n"
+msgid_plural ""
+"{n_move} files will be moved to:\n"
+"{dest_path}\n"
+msgstr[0] ""
+"Verrà spostato {n_move} file in:\n"
+"{dest_path}\n"
+msgstr[1] ""
+"Verranno spostati {n_move} file in:\n"
+"{dest_path}\n"
+
+#, python-brace-format
+msgid "and the {n_keep} kept file will also be copied there.\n"
+msgid_plural "and the {n_keep} kept files will also be copied there.\n"
+msgstr[0] "e anche il file tenuto ({n_keep}) verrà copiato lì.\n"
+msgstr[1] "e anche i {n_keep} file tenuti verranno copiati lì.\n"
+
+msgid ""
+"\n"
+"Proceed?"
+msgstr ""
+"\n"
+"Procedere?"
+
+msgid "Moving files…"
+msgstr "Spostamento in corso…"
+
+msgid "Cancelling…"
+msgstr "Annullamento in corso…"
+
+#, python-brace-format
+msgid "Scanning… {done} files checked"
+msgstr "Scansione… {done} file esaminati"
+
+msgid "Computing hashes"
+msgstr "Calcolo impronte"
+
+msgid "Moving"
+msgstr "Spostamento"
+
+#, python-brace-format
+msgid "Done: {moved} file moved, {copied} copied to {dest}."
+msgid_plural "Done: {moved} files moved, {copied} copied to {dest}."
+msgstr[0] "Fatto: {moved} file spostato, {copied} copiati in {dest}."
+msgstr[1] "Fatto: {moved} file spostati, {copied} copiati in {dest}."
+
+msgid ""
+"\n"
+"\n"
+"Errors:\n"
+msgstr ""
+"\n"
+"\n"
+"Errori:\n"
+
+msgid "Operation cancelled."
+msgstr "Operazione annullata."
+
+msgid "Error."
+msgstr "Errore."
+
+#, python-brace-format
+msgid ""
+"An error occurred:\n"
+"{err}"
+msgstr ""
+"Si è verificato un errore:\n"
+"{err}"
+
+#. TRANSLATORS: translate this as the name of your language, written in that
+#. language (e.g. "Italiano").
 msgctxt "Name of this language"
 msgid "English"
 msgstr "Italiano"
+
+msgid "No file selected"
+msgstr "Nessun file selezionato"
+
+msgid "Click a file in the list to preview it."
+msgstr "Clicca su un file dell'elenco per vederne l'anteprima."
+
+#, python-brace-format
+msgid ""
+"\n"
+"{size} · modified on {mod}"
+msgstr ""
+"\n"
+"{size} · modificato il {mod}"
+
+msgid ""
+"\n"
+"(file not accessible)"
+msgstr ""
+"\n"
+"(file non accessibile)"
+
+#, python-brace-format
+msgid ""
+"Legacy Office files ({ext}) do not have built-in preview.\n"
+"Use “Open” to view with the default app."
+msgstr ""
+"I vecchi file Office ({ext}) non hanno un'anteprima integrata.\n"
+"Usa “Apri” per vederlo con il programma associato."
+
+msgid ""
+"Pillow is required to preview this image type:\n"
+"pip install pillow\n"
+"\n"
+"Or use “Open”."
+msgstr ""
+"Per l'anteprima di questo tipo di immagine serve Pillow:\n"
+"pip install pillow\n"
+"\n"
+"Oppure usa “Apri”."
+
+#, python-brace-format
+msgid ""
+"Preview not available for {ext} files.\n"
+"Use “Open” to view with the default app."
+msgstr ""
+"Anteprima non disponibile per i file {ext}.\n"
+"Usa “Apri” per vederlo con il programma associato."
+
+msgid "without extension"
+msgstr "senza estensione"
+
+#, python-brace-format
+msgid ""
+"The {pkg} library is required for this preview:\n"
+"pip install {pkg}\n"
+"\n"
+"Or use “Open”."
+msgstr ""
+"Per questa anteprima serve la libreria {pkg}:\n"
+"pip install {pkg}\n"
+"\n"
+"Oppure usa “Apri”."
+
+#, python-brace-format
+msgid ""
+"Preview unavailable.\n"
+"({err})"
+msgstr ""
+"Anteprima non disponibile.\n"
+"({err})"
+
+msgid ""
+"Binary file: preview unavailable.\n"
+"Use “Open”."
+msgstr ""
+"File binario: anteprima non disponibile.\n"
+"Usa “Apri”."
+
+msgid "Password-protected PDF"
+msgstr "PDF protetto da password"
+
+msgid ""
+".\n"
+"Use “Open” to view it."
+msgstr ""
+".\n"
+"Usa “Apri” per vederlo."
+
+#, python-brace-format
+msgid ""
+"Unable to open file:\n"
+"{err}"
+msgstr ""
+"Impossibile aprire il file:\n"
+"{err}"
+
+#, fuzzy
+msgid "Dedupe - duplicate files"
+msgstr "DupeSweeper - file duplicati"
+
+#, python-brace-format
+msgid ""
+"Unable to open folder:\n"
+"{err}"
+msgstr ""
+"Impossibile aprire la cartella:\n"
+"{err}"
 
 #, python-brace-format
 msgid "— Slide {n} —"
@@ -127,6 +431,52 @@ msgstr "{label}: {value}"
 msgid "No details available."
 msgstr "Nessun dettaglio disponibile."
 
+msgid "No duplicate files found."
+msgstr "Nessun file duplicato trovato."
+
+#, python-brace-format
+msgid "{groups}, {dups} (≈ {saved} recoverable)."
+msgstr "{groups}, {dups} (≈ {saved} recuperabili)."
+
+#, python-brace-format
+msgid "{n} group"
+msgid_plural "{n} groups"
+msgstr[0] "{n} gruppo"
+msgstr[1] "{n} gruppi"
+
+#, python-brace-format
+msgid "{n} duplicate file"
+msgid_plural "{n} duplicate files"
+msgstr[0] "{n} file duplicato"
+msgstr[1] "{n} file duplicati"
+
+#, python-brace-format
+msgid "{n} group skipped."
+msgid_plural "{n} groups skipped."
+msgstr[0] "{n} gruppo ignorato."
+msgstr[1] "{n} gruppi ignorati."
+
+#, python-brace-format
+msgid "Group {n} — {count} identical file"
+msgid_plural "Group {n} — {count} identical files"
+msgstr[0] "Gruppo {n} — {count} file uguale"
+msgstr[1] "Gruppo {n} — {count} file uguali"
+
+msgid "SKIP"
+msgstr "SALTA"
+
+msgid "KEEP"
+msgstr "TIENI"
+
+msgid "MOVE"
+msgstr "SPOSTA"
+
+msgid "Include group"
+msgstr "Includi gruppo"
+
+msgid "Skip group"
+msgstr "Ignora gruppo"
+
 msgid "Settings"
 msgstr "Impostazioni"
 
@@ -199,334 +549,4 @@ msgstr "Vuoi ripristinare tutte le impostazioni ai valori predefiniti?"
 
 msgid "Invalid folder name. “.ignore” will be used."
 msgstr "Nome cartella non valido. Verrà usato “.ignore”."
-
-msgid "Dedupe - duplicate files"
-msgstr "Dedupe - file duplicati"
-
-msgid "Choose a folder and click “Find duplicates”."
-msgstr "Scegli una cartella e premi “Cerca duplicati”."
-
-msgid "All files"
-msgstr "Tutti i file"
-
-msgid "PDF"
-msgstr "PDF"
-
-msgid "Images"
-msgstr "Immagini"
-
-msgid "Office documents"
-msgstr "Documenti Office"
-
-msgid "Text & code"
-msgstr "Testo e codice"
-
-msgid "Audio"
-msgstr "Audio"
-
-msgid "Video"
-msgstr "Video"
-
-msgid "Archives"
-msgstr "Archivi"
-
-msgid "Custom"
-msgstr "Personalizzato"
-
-msgid "Folder:"
-msgstr "Cartella:"
-
-msgid "Browse…"
-msgstr "Sfoglia…"
-
-msgid "Find duplicates"
-msgstr "Cerca duplicati"
-
-msgid "Settings…"
-msgstr "Impostazioni…"
-
-msgid "File types:"
-msgstr "Tipi di file:"
-
-msgid "Extensions…"
-msgstr "Estensioni…"
-
-msgid ""
-"Click a file to preview; double-click (or “Keep this file”) to mark it as"
-" the one to keep."
-msgstr ""
-"Clic su un file per l'anteprima; doppio clic (o “Tieni questo file”) per "
-"sceglierlo come quello da tenere."
-
-msgid "File"
-msgstr "File"
-
-msgid "Action"
-msgstr "Azione"
-
-msgid "Folder"
-msgstr "Cartella"
-
-msgid "Size"
-msgstr "Dimensione"
-
-msgid "Preview"
-msgstr "Anteprima"
-
-msgid "Keep this file"
-msgstr "Tieni questo file"
-
-msgid "Open"
-msgstr "Apri"
-
-msgid "Show in folder"
-msgstr "Mostra nella cartella"
-
-#, python-brace-format
-msgid "Also copy kept file to {dest}"
-msgstr "Copia anche il file tenuto in {dest}"
-
-msgid "Cancel"
-msgstr "Annulla"
-
-#, python-brace-format
-msgid "Apply (move to {dest})"
-msgstr "Applica (sposta in {dest})"
-
-#, python-brace-format
-msgid "{groups}, {dups} (≈ {saved} recoverable)."
-msgstr "{groups}, {dups} (≈ {saved} recuperabili)."
-
-#, python-brace-format
-msgid "{n} group"
-msgid_plural "{n} groups"
-msgstr[0] "{n} gruppo"
-msgstr[1] "{n} gruppi"
-
-#, python-brace-format
-msgid "{n} duplicate file"
-msgid_plural "{n} duplicate files"
-msgstr[0] "{n} file duplicato"
-msgstr[1] "{n} file duplicati"
-
-#, python-brace-format
-msgid "{name} ({count}): {exts}"
-msgstr "{name} ({count}): {exts}"
-
-msgid "All formats: no extension filter applied."
-msgstr "Tutti i formati: nessun filtro sulle estensioni."
-
-msgid ""
-"Enter extensions to compare, separated by commas.\n"
-"Example: .pdf, .jpg, .jpeg, .png"
-msgstr ""
-"Inserisci le estensioni da confrontare, separate da virgole.\n"
-"Esempio: .pdf, .jpg, .jpeg, .png"
-
-msgid "Enter at least one valid extension, e.g. .pdf or .jpg."
-msgstr "Inserisci almeno un'estensione valida, ad esempio .pdf o .jpg."
-
-msgid "Choose starting folder"
-msgstr "Scegli la cartella di partenza"
-
-msgid "Please select a valid folder."
-msgstr "Seleziona una cartella valida."
-
-msgid "The custom filter has no extensions."
-msgstr "Il filtro personalizzato non contiene estensioni."
-
-#, python-brace-format
-msgid "Scanning ({filter})…"
-msgstr "Scansione in corso ({filter})…"
-
-#, python-brace-format
-msgid ""
-"{n_move} file will be moved to:\n"
-"{dest_path}\n"
-msgid_plural ""
-"{n_move} files will be moved to:\n"
-"{dest_path}\n"
-msgstr[0] ""
-"Verrà spostato {n_move} file in:\n"
-"{dest_path}\n"
-msgstr[1] ""
-"Verranno spostati {n_move} file in:\n"
-"{dest_path}\n"
-
-#, python-brace-format
-msgid "and the {n_keep} kept file will also be copied there.\n"
-msgid_plural "and the {n_keep} kept files will also be copied there.\n"
-msgstr[0] "e anche il file tenuto ({n_keep}) verrà copiato lì.\n"
-msgstr[1] "e anche i {n_keep} file tenuti verranno copiati lì.\n"
-
-msgid ""
-"\n"
-"Proceed?"
-msgstr ""
-"\n"
-"Procedere?"
-
-msgid "Moving files…"
-msgstr "Spostamento in corso…"
-
-msgid "Cancelling…"
-msgstr "Annullamento in corso…"
-
-#, python-brace-format
-msgid "Scanning… {done} files checked"
-msgstr "Scansione… {done} file esaminati"
-
-msgid "Computing hashes"
-msgstr "Calcolo impronte"
-
-msgid "Moving"
-msgstr "Spostamento"
-
-#, python-brace-format
-msgid "Done: {moved} file moved, {copied} copied to {dest}."
-msgid_plural "Done: {moved} files moved, {copied} copied to {dest}."
-msgstr[0] "Fatto: {moved} file spostato, {copied} copiati in {dest}."
-msgstr[1] "Fatto: {moved} file spostati, {copied} copiati in {dest}."
-
-msgid ""
-"\n"
-"\n"
-"Errors:\n"
-msgstr ""
-"\n"
-"\n"
-"Errori:\n"
-
-msgid "Operation cancelled."
-msgstr "Operazione annullata."
-
-msgid "Error."
-msgstr "Errore."
-
-#, python-brace-format
-msgid ""
-"An error occurred:\n"
-"{err}"
-msgstr ""
-"Si è verificato un errore:\n"
-"{err}"
-
-msgid "No duplicate files found."
-msgstr "Nessun file duplicato trovato."
-
-#, python-brace-format
-msgid "Group {n} — {count} identical file"
-msgid_plural "Group {n} — {count} identical files"
-msgstr[0] "Gruppo {n} — {count} file uguale"
-msgstr[1] "Gruppo {n} — {count} file uguali"
-
-msgid "KEEP"
-msgstr "TIENI"
-
-msgid "MOVE"
-msgstr "SPOSTA"
-
-msgid "No file selected"
-msgstr "Nessun file selezionato"
-
-msgid "Click a file in the list to preview it."
-msgstr "Clicca su un file dell'elenco per vederne l'anteprima."
-
-#, python-brace-format
-msgid ""
-"\n"
-"{size} · modified on {mod}"
-msgstr ""
-"\n"
-"{size} · modificato il {mod}"
-
-msgid ""
-"\n"
-"(file not accessible)"
-msgstr ""
-"\n"
-"(file non accessibile)"
-
-#, python-brace-format
-msgid ""
-"Legacy Office files ({ext}) do not have built-in preview.\n"
-"Use “Open” to view with the default app."
-msgstr ""
-"I vecchi file Office ({ext}) non hanno un'anteprima integrata.\n"
-"Usa “Apri” per vederlo con il programma associato."
-
-msgid ""
-"Pillow is required to preview this image type:\n"
-"pip install pillow\n"
-"\n"
-"Or use “Open”."
-msgstr ""
-"Per l'anteprima di questo tipo di immagine serve Pillow:\n"
-"pip install pillow\n"
-"\n"
-"Oppure usa “Apri”."
-
-#, python-brace-format
-msgid ""
-"Preview not available for {ext} files.\n"
-"Use “Open” to view with the default app."
-msgstr ""
-"Anteprima non disponibile per i file {ext}.\n"
-"Usa “Apri” per vederlo con il programma associato."
-
-msgid "without extension"
-msgstr "senza estensione"
-
-#, python-brace-format
-msgid ""
-"The {pkg} library is required for this preview:\n"
-"pip install {pkg}\n"
-"\n"
-"Or use “Open”."
-msgstr ""
-"Per questa anteprima serve la libreria {pkg}:\n"
-"pip install {pkg}\n"
-"\n"
-"Oppure usa “Apri”."
-
-#, python-brace-format
-msgid ""
-"Preview unavailable.\n"
-"({err})"
-msgstr ""
-"Anteprima non disponibile.\n"
-"({err})"
-
-msgid ""
-"Binary file: preview unavailable.\n"
-"Use “Open”."
-msgstr ""
-"File binario: anteprima non disponibile.\n"
-"Usa “Apri”."
-
-msgid "Password-protected PDF"
-msgstr "PDF protetto da password"
-
-msgid ""
-".\n"
-"Use “Open” to view it."
-msgstr ""
-".\n"
-"Usa “Apri” per vederlo."
-
-#, python-brace-format
-msgid ""
-"Unable to open file:\n"
-"{err}"
-msgstr ""
-"Impossibile aprire il file:\n"
-"{err}"
-
-#, python-brace-format
-msgid ""
-"Unable to open folder:\n"
-"{err}"
-msgstr ""
-"Impossibile aprire la cartella:\n"
-"{err}"
 

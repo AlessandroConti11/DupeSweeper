@@ -35,6 +35,7 @@ THEMES = {
         "btn_active": "#d1d5db",
         "keep": "#1a7f37",
         "move": "#b42318",
+        "skip": "#6b7280",
     },
     "dark": {
         "bg": "#1e1e1e",
@@ -51,6 +52,7 @@ THEMES = {
         "btn_active": "#3e3e42",
         "keep": "#4ade80",
         "move": "#f87171",
+        "skip": "#9ca3af", 
     },
 }
 
