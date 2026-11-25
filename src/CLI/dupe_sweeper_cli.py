@@ -14,50 +14,12 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
   sys.path.insert(0, str(ROOT_DIR))
-
 import dupe_sweeper_core as core 
 
 # Predefined extensions imported from gui for consistency (optional but useful)
-PDF_EXTS = {".pdf"}
-IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".ico", ".heic", ".heif"}
-TEXT_EXTS = {
-    ".txt", ".md", ".csv", ".tsv", ".json", ".xml", ".html", ".htm", ".css", ".js", ".py",
-    ".log", ".ini", ".cfg", ".conf", ".yml", ".yaml", ".toml", ".sql", ".sh", ".bat",
-    ".c", ".h", ".cpp", ".java", ".ts", ".rtf", ".srt",
-}
-OFFICE_EXTS = {".docx", ".docm", ".xlsx", ".xlsm", ".pptx", ".pptm"}
-OLD_OFFICE_EXTS = {".doc", ".xls", ".ppt"}
-ARCHIVE_EXTS = {".zip", ".tar", ".tgz", ".gz", ".bz2", ".xz"}
-AUDIO_EXTS = {".mp3", ".flac", ".ogg", ".oga", ".opus", ".m4a", ".aac", ".wav", ".wma", ".aif", ".aiff"}
-VIDEO_EXTS = {".mp4", ".mkv", ".avi", ".mov", ".wmv", ".webm", ".m4v", ".mpeg", ".mpg"}
+from dupe_sweeper_constants import IMAGE_EXTS, TK_NATIVE_IMAGE_EXTS, TEXT_EXTS, PDF_EXTS, OFFICE_EXTS, OLD_OFFICE_EXTS, ARCHIVE_EXTS, AUDIO_EXTS, VIDEO_EXTS, FILTER_PRESETS, PREVIEW_CHARS
+from dupe_sweeper_utils import fmt_size, file_size
 
-FILTER_PRESETS = {
-    "pdf": PDF_EXTS,
-    "images": IMAGE_EXTS,
-    "office": OFFICE_EXTS | OLD_OFFICE_EXTS,
-    "text": TEXT_EXTS,
-    "audio": AUDIO_EXTS,
-    "video": VIDEO_EXTS,
-    "archives": ARCHIVE_EXTS,
-}
-
-
-def fmt_size(n: int) -> str:
-    """Format a size expressed in bytes."""
-    size = float(n)
-    for unit in ("B", "KB", "MB", "GB", "TB"):
-        if size < 1024 or unit == "TB":
-            return f"{int(size)} {unit}" if unit == "B" else f"{size:.1f} {unit}"
-        size /= 1024
-    return f"{size:.1f} TB"
-
-
-def file_size(path: Path) -> int:
-    """Return the size of a file."""
-    try:
-        return path.stat().st_size
-    except OSError:
-        return 0
 
 
 def progress(stage: str, done: int, total: int):
@@ -74,8 +36,8 @@ def progress(stage: str, done: int, total: int):
     print(f"\r{message:<65}", end="", flush=True)
 
 
-def choose_keep(group: list[Path], auto_keep: bool) -> Path:
-    """Allow choosing which file to keep in the group."""
+def choose_keep(group: list[Path], auto_keep: bool) -> Path | None:
+    """Return the file to keep, or None to skip the whole group."""
     default = group[0]
 
     if auto_keep or len(group) < 2:
@@ -88,13 +50,17 @@ def choose_keep(group: list[Path], auto_keep: bool) -> Path:
 
     while True:
         try:
-            choice = input(f"Choice [1-{len(group)}, ENTER for 1]: ").strip()
+            choice = input(
+                f"Choice [1-{len(group)}, s to skip group, ENTER for 1]: "
+            ).strip().lower()
         except EOFError:
             print("\nInput ended. Using recommended candidate.")
             return default
 
         if not choice:
             return default
+        if choice in {"s", "skip"}:
+            return None
 
         try:
             index = int(choice)
@@ -103,15 +69,16 @@ def choose_keep(group: list[Path], auto_keep: bool) -> Path:
         except ValueError:
             pass
 
-        print(f"Invalid choice. Enter a number between 1 and {len(group)}.")
-
+        print(f"Invalid choice. Enter a number between 1 and {len(group)}, or 's' to skip.")
 
 def display_group(index: int, group: list[Path], keep: Path, copy_keep: bool):
     """Display a duplicate group and the planned action."""
     print(f"\n=== Group {index}: {len(group)} identical files ===")
     for path in group:
         size = fmt_size(file_size(path))
-        if path == keep:
+        if keep is None:
+            action = "SKIP"
+        elif path == keep:
             action = "KEEP"
             if copy_keep:
                 action += " + COPY"
@@ -120,16 +87,41 @@ def display_group(index: int, group: list[Path], keep: Path, copy_keep: bool):
         print(f"  {action:<14} {size:>10}  {path}")
 
 
-def build_plan(groups: list[list[Path]], auto_keep: bool, copy_keep: bool):
-    """Build the deduplication plan by interacting with the user."""
+def build_plan(groups, auto_keep: bool, copy_keep: bool, only=None):
+    """Build the plan; skipped groups are not included."""
     plan = []
+    skipped = 0
     for index, group in enumerate(groups, start=1):
-        keep = choose_keep(group, auto_keep)
-        duplicates = [path for path in group if path != keep]
+        if only is not None and index not in only:
+            keep = None  # not selected: skip without asking
+        else:
+            keep = choose_keep(group, auto_keep)
         display_group(index, group, keep, copy_keep)
-        plan.append((keep, duplicates))
-    return plan
+        if keep is None:
+            skipped += 1
+            continue
+        plan.append((keep, [path for path in group if path != keep]))
+    return plan, skipped
 
+def parse_group_selection(text: str, total: int) -> set:
+    """Convert '1,3,5-7' into {1, 3, 5, 6, 7}; raise ValueError if invalid."""
+    selected = set()
+    for part in text.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            if "-" in part:
+                a, b = part.split("-", 1)
+                lo, hi = int(a), int(b)
+            else:
+                lo = hi = int(part)
+        except ValueError:
+            raise ValueError(f"invalid group selection '{part}'") from None
+        if lo < 1 or hi < lo or hi > total:
+            raise ValueError(f"group selection '{part}' out of range (1-{total})")
+        selected.update(range(lo, hi + 1))
+    return selected
 
 def confirm_apply() -> bool:
     """Request confirmation before proceeding with move/copy."""
@@ -197,6 +189,12 @@ def main():
              "any level, or a path (absolute or relative to starting folder). "
              "Can be repeated: --exclude .git --exclude node_modules",
     )
+    parser.add_argument(
+        "--only-groups",
+        metavar="N",
+        help="Apply only to these groups (e.g. 1,3,5-7), numbered as shown by "
+             "--dry-run; all the others are skipped",
+    )
 
     args = parser.parse_args()
     root = args.folder.expanduser().resolve()
@@ -247,6 +245,13 @@ def main():
         if not groups:
             print("No duplicate files found.")
             return 0
+        
+        only = None
+        if args.only_groups:
+            try:
+                only = parse_group_selection(args.only_groups, len(groups))
+            except ValueError as error:
+                parser.error(str(error))
 
         n_groups = len(groups)
         n_duplicates = sum(len(group) - 1 for group in groups)
@@ -261,11 +266,16 @@ def main():
 
         # 2. Plan construction
         print("\nPreparing deduplication plan...")
-        plan = build_plan(
+        plan, n_skipped = build_plan(
             groups,
             auto_keep=args.auto_keep,
             copy_keep=copy_keep,
+            only=only,
         )
+
+        if not plan:
+            print("\nNo groups selected: nothing to do.")
+            return 0
 
         total_copy = len(plan) if copy_keep else 0
         total_move = sum(len(dups) for _, dups in plan)
@@ -273,7 +283,9 @@ def main():
         print("\n" + "=" * 65)
         print(" OPERATION SUMMARY")
         print("=" * 65)
-        print(f"Groups:                   {n_groups}")
+        print(f"Groups:                   {len(plan)}")
+        if n_skipped:
+            print(f"Groups skipped:           {n_skipped}")
         print(f"Files to move:            {total_move}")
         print(f"Files to copy:            {total_copy}")
         print(f"Destination:              {ignore_dir}")
