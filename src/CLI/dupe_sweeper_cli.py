@@ -1,30 +1,32 @@
-#!/usr/bin/env python3
-"""
-Dedupe CLI - duplicate file search and management.
-
-Uses dupe_sweeper_core for all deduplication logic,
-supporting extension filters, dry-runs, auto-keep, and copying of kept files.
-"""
-
 import argparse
 import sys
 from pathlib import Path
 
-
+# The root folder of the project, i.e. the parent of the folder that contains this script.
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
   sys.path.insert(0, str(ROOT_DIR))
-import dupe_sweeper_core as core 
 
-# Predefined extensions imported from gui for consistency (optional but useful)
-from dupe_sweeper_constants import IMAGE_EXTS, TK_NATIVE_IMAGE_EXTS, TEXT_EXTS, PDF_EXTS, OFFICE_EXTS, OLD_OFFICE_EXTS, ARCHIVE_EXTS, AUDIO_EXTS, VIDEO_EXTS, FILTER_PRESETS, PREVIEW_CHARS
+import dupe_sweeper_core as core
+from dupe_sweeper_constants import FILTER_PRESETS
 from dupe_sweeper_utils import fmt_size, file_size
 
 
+def progress(stage: str, done: int, total: int) -> None:
+    """
+    Function that displays the progress of an operation on a single console line, consistently with the core stages.
 
-def progress(stage: str, done: int, total: int):
-    """Display operation progress consistently with core states."""
+    @note The stages other than "scan", "hash" and "apply" are ignored and nothing is printed.
+
+    :param stage: the stage reported by the core, one of "scan", "hash" and "apply".
+    :param done: the number of items already processed.
+    :param total: the total number of items to process (not used by the "scan" stage).
+    """
+
+
+    # build the message of the current stage
     if stage == "scan":
+        # The text to show for the current stage.
         message = f"Scanning: {done} files examined"
     elif stage == "hash":
         message = f"Calculating hashes: {done}/{total}"
@@ -33,23 +35,43 @@ def progress(stage: str, done: int, total: int):
     else:
         return
 
+    # overwrite the current console line with the message
     print(f"\r{message:<65}", end="", flush=True)
 
 
 def choose_keep(group: list[Path], auto_keep: bool) -> Path | None:
-    """Return the file to keep, or None to skip the whole group."""
+    """
+    Function that chooses the file to keep in a group of identical files.
+
+    The recommended file is the first of the group. If auto_keep is False and the group has at least two files, the
+    user is asked to choose a file, to skip the group, or to press ENTER for the recommended one.
+
+    @note When the input ends (EOF) the recommended file is returned.
+
+    :param group: the group of identical files, sorted so that the first is the recommended one.
+    :param auto_keep: True to keep the recommended file without asking, False to ask the user.
+    :return: the file to keep, or None to skip the whole group.
+    """
+
+
+    # The recommended file to keep.
     default = group[0]
 
+    # no question needed: keep the recommended file
     if auto_keep or len(group) < 2:
         return default
 
+    # show the candidates (i is the number shown to the user, path the candidate file)
     print("\nChoose which file to keep:")
     for i, path in enumerate(group, start=1):
+        # The tag that marks the recommended file.
         marker = " [recommended]" if path == default else ""
         print(f"  {i}) {path}{marker}")
 
+    # ask until a valid answer is given
     while True:
         try:
+            # The answer of the user, without spaces and lowercase.
             choice = input(
                 f"Choice [1-{len(group)}, s to skip group, ENTER for 1]: "
             ).strip().lower()
@@ -57,12 +79,16 @@ def choose_keep(group: list[Path], auto_keep: bool) -> Path | None:
             print("\nInput ended. Using recommended candidate.")
             return default
 
+        # empty answer: recommended file
         if not choice:
             return default
+        # skip the whole group
         if choice in {"s", "skip"}:
             return None
 
+        # numeric answer: the file at that position
         try:
+            # The position chosen by the user, starting from 1.
             index = int(choice)
             if 1 <= index <= len(group):
                 return group[index - 1]
@@ -71,11 +97,28 @@ def choose_keep(group: list[Path], auto_keep: bool) -> Path | None:
 
         print(f"Invalid choice. Enter a number between 1 and {len(group)}, or 's' to skip.")
 
-def display_group(index: int, group: list[Path], keep: Path, copy_keep: bool):
-    """Display a duplicate group and the planned action."""
+
+def display_group(index: int, group: list[Path], keep: Path | None, copy_keep: bool) -> None:
+    """
+    Function that displays a group of duplicate files together with the action planned for each file.
+
+    The actions are KEEP (with + COPY if the kept file is also copied), MOVE for the duplicates and SKIP for every
+    file when the group is skipped.
+
+    :param index: the number of the group, starting from 1.
+    :param group: the group of identical files.
+    :param keep: the file to keep, or None if the group is skipped.
+    :param copy_keep: True if the kept file is also copied into the destination folder, False otherwise.
+    """
+
+
     print(f"\n=== Group {index}: {len(group)} identical files ===")
+
+    # show one line per file (path is the file being shown)
     for path in group:
+        # The size of the file, formatted for the user.
         size = fmt_size(file_size(path))
+        # The action planned for the file.
         if keep is None:
             action = "SKIP"
         elif path == keep:
@@ -87,68 +130,156 @@ def display_group(index: int, group: list[Path], keep: Path, copy_keep: bool):
         print(f"  {action:<14} {size:>10}  {path}")
 
 
-def build_plan(groups, auto_keep: bool, copy_keep: bool, only=None):
-    """Build the plan; skipped groups are not included."""
+def build_plan(
+    groups: list[list[Path]], auto_keep: bool, copy_keep: bool, only: set[int] | None = None
+) -> tuple[list[tuple[Path, list[Path]]], int]:
+    """
+    Function that builds the deduplication plan from the groups of duplicates.
+
+    Every group is displayed with the planned action. The skipped groups, either chosen by the user or not selected
+    through only, are not included in the plan.
+
+    :param groups: the groups of identical files found by the core.
+    :param auto_keep: True to keep the recommended file of each group without asking, False to ask the user.
+    :param copy_keep: True if the kept files are also copied into the destination folder, False otherwise.
+    :param only: the numbers of the groups to process (starting from 1), or None to process all of them.
+    :return: the tuple (plan as a list of (file to keep, list of duplicates), number of skipped groups).
+    """
+
+
+    # The list of (file to keep, duplicates to move), one item per processed group.
     plan = []
+    # The number of skipped groups.
     skipped = 0
+
+    # examine each group (index is the number of the group, group its files)
     for index, group in enumerate(groups, start=1):
         if only is not None and index not in only:
+            # The file to keep in the group, or None if the group is skipped.
             keep = None  # not selected: skip without asking
         else:
             keep = choose_keep(group, auto_keep)
         display_group(index, group, keep, copy_keep)
+
+        # skipped groups do not enter the plan
         if keep is None:
             skipped += 1
             continue
         plan.append((keep, [path for path in group if path != keep]))
+
     return plan, skipped
 
-def parse_group_selection(text: str, total: int) -> set:
-    """Convert '1,3,5-7' into {1, 3, 5, 6, 7}; raise ValueError if invalid."""
+
+def parse_group_selection(text: str, total: int) -> set[int]:
+    """
+    Function that converts a group selection such as "1,3,5-7" into the set of the selected group numbers.
+
+    @warning Raises ValueError if a part is not a number or a range, or if it is outside the range 1-total.
+
+    :param text: the selection, as comma-separated numbers or ranges.
+    :param total: the total number of groups, the highest number allowed.
+    :return: the set of the selected group numbers, e.g. {1, 3, 5, 6, 7}.
+    """
+
+
+    # The set of the selected group numbers.
     selected = set()
+
+    # examine each comma-separated part (part is the number or range being processed)
     for part in text.split(","):
         part = part.strip()
+        # skip the empty parts
         if not part:
             continue
         try:
+            # a range gives its first and last number, a single number gives the same value twice
             if "-" in part:
                 a, b = part.split("-", 1)
+                # The first and the last group number of the part.
                 lo, hi = int(a), int(b)
             else:
                 lo = hi = int(part)
         except ValueError:
             raise ValueError(f"invalid group selection '{part}'") from None
+        # reject empty, reversed or out of range selections
         if lo < 1 or hi < lo or hi > total:
             raise ValueError(f"group selection '{part}' out of range (1-{total})")
         selected.update(range(lo, hi + 1))
+
     return selected
 
+
 def confirm_apply() -> bool:
-    """Request confirmation before proceeding with move/copy."""
+    """
+    Function that asks the user to confirm the move and copy operations.
+
+    @note When the input ends (EOF) the operation is not confirmed.
+
+    :return: True if the user answered "y" or "yes", False otherwise.
+    """
+
+
     try:
+        # The answer of the user, without spaces and lowercase.
         answer = input("\nConfirm operation? [y/N]: ").strip().lower()
     except EOFError:
         return False
+
     return answer in {"y", "yes"}
 
 
-def parse_extensions(ext_arg: str) -> set:
-    """Convert a comma-separated extension string into a normalized set."""
+def parse_extensions(ext_arg: str) -> set[str]:
+    """
+    Function that converts a comma-separated string of extensions into a normalized set.
+
+    Each extension is stripped, lowercased and prefixed with a dot when missing; empty values are dropped.
+
+    :param ext_arg: the comma-separated extensions, e.g. "jpg, .PNG".
+    :return: the set of the normalized extensions, e.g. {".jpg", ".png"}.
+    """
+
+
+    # The set of normalized extensions.
     extensions = set()
+
+    # clean each extension (item is the extension being processed)
     for item in ext_arg.split(","):
         item = item.strip().lower()
+        # skip the empty values
         if not item:
             continue
+        # add the leading dot if missing
         if not item.startswith("."):
             item = "." + item
         extensions.add(item)
+
     return extensions
 
 
-def main():
+def main() -> int:
+    """
+    Function that runs the command line tool: it parses the options, searches the duplicates, builds the plan and
+    applies it.
+
+    The flow is: search the duplicates, show the results, build the plan, stop if --dry-run, ask the confirmation
+    (unless --yes) and apply the plan.
+
+    @note The options are --dry-run, --no-copy-keep, --auto-keep, --yes, --filter, --exclude and --only-groups.
+
+    @warning The kept files are copied into the destination folder, and the duplicates are moved there, so the files
+    are modified unless --dry-run is used.
+
+    :return: the exit code: 0 on success or when there is nothing to do, 1 if there were errors, 130 if the operation
+        was cancelled or interrupted.
+    """
+
+
+    # The parser of the command line options.
     parser = argparse.ArgumentParser(
         description="Find and manage duplicate files using the unified core."
     )
+
+    # define the command line options
     parser.add_argument(
         "folder",
         type=Path,
@@ -196,15 +327,21 @@ def main():
              "--dry-run; all the others are skipped",
     )
 
+    # The parsed command line options.
     args = parser.parse_args()
+    # The absolute path of the starting folder.
     root = args.folder.expanduser().resolve()
 
+    # the starting folder must exist
     if not root.is_dir():
         parser.error(f"'{root}' is not a valid directory.")
 
-    # Resolution of filters consistent with core specifications
+    # The set of extensions to search, or None for all the files.
     extensions = None
+
+    # Resolution of filters consistent with core specifications
     if args.filter:
+        # The filter without spaces and lowercase.
         filter_lower = args.filter.strip().lower()
         if filter_lower in FILTER_PRESETS:
             extensions = FILTER_PRESETS[filter_lower]
@@ -213,13 +350,18 @@ def main():
             if not extensions:
                 parser.error("The specified filter does not contain valid extensions.")
 
+    # The folders to exclude, without the empty values.
     excluded_folders = [item.strip() for item in args.exclude if item.strip()]
 
+    # True if the kept files are also copied into the destination folder.
     copy_keep = not args.no_copy_keep
+    # The destination folder of the duplicates.
     ignore_dir = root / core.IGNORE_DIR_NAME
 
+
+    # show the configuration of the run
     print("=" * 65)
-    print(" DEDUPE CLI - Duplicate file search")
+    print(" DUPESWEEPER CLI - Duplicate file search")
     print("=" * 65)
     print(f"\nFolder: {root}")
     print(f"Destination: {ignore_dir}")
@@ -234,6 +376,7 @@ def main():
     try:
         # 1. Search duplicates using the updated core
         print("\nSearching for duplicates...\n")
+        # The groups of identical files found.
         groups = core.find_duplicates(
             root,
             progress=progress,
@@ -242,21 +385,28 @@ def main():
         )
         print("\n")
 
+        # nothing to do without duplicates
         if not groups:
             print("No duplicate files found.")
             return 0
-        
+
+        # The numbers of the groups to process, or None for all of them.
         only = None
+        # read the group selection, if given
         if args.only_groups:
             try:
                 only = parse_group_selection(args.only_groups, len(groups))
             except ValueError as error:
                 parser.error(str(error))
 
+        # The number of groups of identical files.
         n_groups = len(groups)
+        # The number of duplicate files, i.e. every file except one per group.
         n_duplicates = sum(len(group) - 1 for group in groups)
+        # The space that can be recovered, in bytes.
         saved = sum(file_size(group[0]) * (len(group) - 1) for group in groups)
 
+        # show the results of the search
         print("=" * 65)
         print(" RESULTS")
         print("=" * 65)
@@ -266,6 +416,7 @@ def main():
 
         # 2. Plan construction
         print("\nPreparing deduplication plan...")
+        # The plan to apply and the number of skipped groups, in this order.
         plan, n_skipped = build_plan(
             groups,
             auto_keep=args.auto_keep,
@@ -273,13 +424,17 @@ def main():
             only=only,
         )
 
+        # nothing to do if every group was skipped
         if not plan:
             print("\nNo groups selected: nothing to do.")
             return 0
 
+        # The number of files to copy.
         total_copy = len(plan) if copy_keep else 0
+        # The number of files to move.
         total_move = sum(len(dups) for _, dups in plan)
 
+        # show the summary of the operation
         print("\n" + "=" * 65)
         print(" OPERATION SUMMARY")
         print("=" * 65)
@@ -302,6 +457,7 @@ def main():
 
         # 5. Plan application via core
         print("\nApplying plan...\n")
+        # The number of moved files, of copied files and the error messages, in this order.
         moved, copied, errors = core.apply_plan(
             root,
             plan,
@@ -309,6 +465,7 @@ def main():
             progress=progress,
         )
 
+        # show the outcome of the operation
         print("\n\n" + "=" * 65)
         print(" OPERATION COMPLETED")
         print("=" * 65)
@@ -316,6 +473,7 @@ def main():
         print(f"Files copied:             {copied}")
         print(f"Errors:                   {len(errors)}")
 
+        # show the details of the errors, if any
         if errors:
             print("\nError details:")
             for error in errors:
@@ -332,7 +490,6 @@ def main():
     except OSError as error:
         print(f"\n[ERROR] {error}", file=sys.stderr)
         return 1
-
 
 if __name__ == "__main__":
     sys.exit(main())
