@@ -1,108 +1,163 @@
-import base64
-import datetime
-import gettext
-import json
-import locale
-import math
-import os
-import queue
-import re
-import subprocess
 import sys
-import tarfile
-import threading
 import tkinter as tk
-import xml.etree.ElementTree as ET
-import zipfile
 from pathlib import Path
-from tkinter import filedialog, messagebox, simpledialog, ttk
-from tkinter import font as tkfont
+from tkinter import filedialog, messagebox, ttk
 
-
+# The root folder of the project, i.e. the parent of the folder that contains this script.
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
-import dupe_sweeper_core as core
 
-from dupe_sweeper_constants import IMAGE_EXTS, TK_NATIVE_IMAGE_EXTS, TEXT_EXTS, PDF_EXTS, OFFICE_EXTS, OLD_OFFICE_EXTS, ARCHIVE_EXTS, AUDIO_EXTS, VIDEO_EXTS, FILTER_PRESETS, PREVIEW_CHARS
-from dupe_sweeper_paths import _app_base_dir, _resource_path
-from dupe_sweeper_i18n import DOMAIN, SOURCE_LANGUAGE, _LANG_CODE_RE, _translation, _, ngettext, pgettext, N_, _locale_dirs, available_languages, _load_catalog, match_language, set_language, system_language_candidates, detect_system_language
-from dupe_sweeper_utils import fmt_size, file_size
-from dupe_sweeper_theme import THEMES, detect_system_theme, FONT_SCALE_MIN, FONT_SCALE_MAX, FONT_SCALE_STEP, NAMED_FONTS, clamp_font_scale, scaled_font_size
-from dupe_sweeper_settings import DEFAULT_SETTINGS, _settings_path, load_settings, save_settings
-from dupe_sweeper_previews import MissingDep, _iter_paragraphs, extract_docx, extract_pptx, _col_index, extract_xlsx, extract_pdf, extract_archive, _fmt_duration, extract_audio
+import dupe_sweeper_core as core
+from dupe_sweeper_i18n import _, pgettext, available_languages
+from dupe_sweeper_theme import FONT_SCALE_MIN, FONT_SCALE_MAX, FONT_SCALE_STEP, clamp_font_scale
+from dupe_sweeper_settings import DEFAULT_SETTINGS
 
 
 class SettingsDialog(tk.Toplevel):
-    def __init__(self, parent: "App"):
+    """
+    Class that implements the modal settings dialog of the application.
+
+    The text size is applied live to the whole application while the dialog is open: it is kept only if the settings
+    are saved, otherwise it goes back to the previous value when the dialog is closed.
+
+    @note The dialog reads and applies the settings through the main window (app), which must provide the settings,
+    the palette, the font scale and the methods set_font_scale and apply_settings.
+    """
+
+    
+    def __init__(self, parent: "App") -> None:
+        """
+        Function that creates the dialog: it reads the current settings, builds the interface, sizes and centers the
+        window over the main window and binds the keys.
+
+        The Escape key closes the dialog without saving, the Enter keys save the settings.
+
+        :param parent: the main window of the application.
+        """
+
+
         super().__init__(parent)
+        # The main window of the application.
         self.app = parent
+
+        # make the dialog modal, in front of the main window
         self.transient(parent)
         self.grab_set()
         self.resizable(True, True)
- 
+
         self.focus_force()
         self.lift()
- 
+
+        # The language chosen in the settings ("system" or a language code).
         self.lang_choice = tk.StringVar(value=self.app.settings["language"])
+        # The theme chosen in the settings ("system", "light" or "dark").
         self.theme_choice = tk.StringVar(value=self.app.settings["theme"])
+        # The option to ignore hidden and system files and folders.
         self.ignore_hidden_var = tk.BooleanVar(value=self.app.settings["ignore_hidden"])
+        # The default value of the "also copy the kept file" option.
         self.default_copy_var = tk.BooleanVar(value=self.app.settings["default_copy_keep"])
+        # The name of the destination folder.
         self.dest_name_var = tk.StringVar(value=self.app.settings["ignore_dir_name"])
+        # The folders excluded from the search, as names or paths.
         self.excluded_items = list(self.app.settings["excluded_folders"])
-        self.font_pct = self.app.font_pct        # valore mostrato (applicato dal vivo)
-        self._orig_font_pct = self.app.font_pct  # valore da ripristinare se si chiude senza salvare
+        # The font scale shown in the dialog, as a percentage (applied live).
+        self.font_pct = self.app.font_pct
+        # The font scale to restore if the dialog is closed without saving.
+        self._orig_font_pct = self.app.font_pct
+        # True once the settings were saved.
         self._saved = False
- 
+
         self._build_ui()
         self._apply_theme()
- 
-        # Calcola la dimensione ideale e la imposta come minima e iniziale
+
+        # compute the ideal size and set it as the minimum and initial size
         self.update_idletasks()
+        # The ideal width and height of the dialog, with a margin and a minimum.
         req_w = max(self.winfo_reqwidth() + 24, 620)
         req_h = max(self.winfo_reqheight() + 24, 520)
         self.minsize(req_w, req_h)
- 
+
+        # read the position and size of the main window
         parent.update_idletasks()
+        # The position and the size of the main window on the screen.
         p_x = parent.winfo_rootx()
         p_y = parent.winfo_rooty()
         p_w = parent.winfo_width()
         p_h = parent.winfo_height()
-        # Centrata perfettamente sopra la finestra principale (Consigliata)
+        # center the dialog over the main window (recommended)
+        # The position of the dialog on the screen.
         x = p_x + max(0, (p_w - req_w) // 2)
         y = p_y + max(0, (p_h - req_h) // 2)
- 
+
         self.geometry(f"{req_w}x{req_h}+{x}+{y}")
- 
+
+        # bind the window close button and the keys
         self.protocol("WM_DELETE_WINDOW", self._close)
         self.bind("<Escape>", lambda event: self._close())
         self.bind("<Return>", lambda event: self._save())
         self.bind("<KP_Enter>", lambda event: self._save())
- 
-    def _close(self):
-        """Chiude senza salvare: la dimensione del testo torna a quella di prima."""
+
+
+    def _close(self) -> None:
+        """
+        Function that closes the dialog without saving: the text size goes back to the previous one.
+        """
+
+
+        # restore the text size if it was changed and not saved
         if not self._saved and self.app.font_pct != self._orig_font_pct:
             self.app.set_font_scale(self._orig_font_pct)
         self.destroy()
- 
-    def _fit_window(self):
-        """Dopo un cambio di dimensione del testo, adegua la finestra al nuovo contenuto."""
+
+    
+    def _fit_window(self) -> None:
+        """
+        Function that adapts the dialog to its new content after a change of the text size.
+
+        @note The size never exceeds the screen size, minus a margin.
+        """
+
+
         self.update_idletasks()
+        # The ideal width of the dialog, with a margin, a minimum and the limit of the screen.
         req_w = min(max(self.winfo_reqwidth() + 24, 620), self.winfo_screenwidth() - 40)
+        # The ideal height of the dialog, with a margin, a minimum and the limit of the screen.
         req_h = min(max(self.winfo_reqheight() + 24, 520), self.winfo_screenheight() - 80)
         self.minsize(req_w, req_h)
-        self.geometry(f"{req_w}x{req_h}")  # cresce o si riduce insieme al testo
- 
-    def _change_font(self, delta):
+        # the window grows or shrinks together with the text
+        self.geometry(f"{req_w}x{req_h}")
+
+    
+    def _change_font(self, delta: int) -> None:
+        """
+        Function that changes the text size of the whole application by a step, as a live preview.
+
+        Nothing is done if the new (clamped) size is the same as the current one.
+
+        :param delta: the change of the font scale in percentage points, negative to reduce the text.
+        """
+
+
+        # The new font scale, limited to the allowed range.
         new_pct = clamp_font_scale(self.font_pct + delta)
+
+        # nothing to do if the scale did not change
         if new_pct == self.font_pct:
             return
         self.font_pct = new_pct
-        self.app.set_font_scale(new_pct)  # anteprima dal vivo su tutta l'app
+        # live preview on the whole application
+        self.app.set_font_scale(new_pct)
         self._update_font_controls()
         self._fit_window()
- 
-    def _update_font_controls(self):
+
+    def _update_font_controls(self) -> None:
+        """
+        Function that updates the label of the text size and enables or disables the A- and A+ buttons according to the
+        limits of the font scale.
+        """
+
+
         self.font_pct_label.configure(text=f"{self.font_pct}%")
         self.btn_font_down.configure(
             state="disabled" if self.font_pct <= FONT_SCALE_MIN else "normal"
@@ -110,13 +165,48 @@ class SettingsDialog(tk.Toplevel):
         self.btn_font_up.configure(
             state="disabled" if self.font_pct >= FONT_SCALE_MAX else "normal"
         )
- 
-    def _build_ui(self):
+
+
+    def _build_ui(self) -> None:
+        """
+        Function that builds all the widgets of the dialog.
+
+        The dialog has a footer with the buttons, anchored at the bottom, and a container with three sections:
+        appearance and language, scan and destination, and excluded folders.
+
+        @warning The footer has to be built before the container: it is anchored at the bottom of the window, so this
+        way it is never cut off.
+        """
+
+
         self.title(_("Settings"))
- 
-        # 1. Footer posizionato prima, ancorato in basso alla finestra (non viene mai tagliato)
+
+        # build the footer first, so that it stays anchored at the bottom of the window
+        self._build_footer()
+
+        # The frame that contains the sections, placed above the footer.
+        container = ttk.Frame(self, padding=(14, 14, 14, 10))
+        container.pack(side="top", fill="both", expand=True)
+
+        # build the three sections from the top to the bottom
+        self._build_appearance_section(container)
+        self._build_scan_section(container)
+        self._build_excluded_section(container)
+
+    def _build_footer(self) -> None:
+        """
+        Function that builds the footer of the dialog, with the buttons Restore Defaults, Save and Close.
+
+        The footer is anchored at the bottom of the window, so it is never cut off.
+        """
+
+
+        # The frame of the footer.
         footer = ttk.Frame(self, padding=(14, 0, 14, 14))
         footer.pack(side="bottom", fill="x")
+
+
+        # restore defaults on the left, save and close on the right
         ttk.Button(
             footer,
             text=_("Restore Defaults"),
@@ -126,38 +216,53 @@ class SettingsDialog(tk.Toplevel):
         ttk.Button(footer, text=_("Close"), command=self._close).pack(
             side="right", padx=(0, 8)
         )
- 
-        # 2. Contenitore principale sopra al footer
-        container = ttk.Frame(self, padding=(14, 14, 14, 10))
-        container.pack(side="top", fill="both", expand=True)
- 
-        # --- Sezione Aspetto e lingua
+
+    def _build_appearance_section(self, container: ttk.Frame) -> None:
+        """
+        Function that builds the section of the appearance and language: language, theme and text size.
+
+        :param container: the frame that contains the sections of the dialog.
+        """
+
+
+        # The section of the appearance and language.
         sec1 = ttk.LabelFrame(container, text=_("Appearance & language"), padding=10)
         sec1.pack(fill="x", pady=(0, 10))
         sec1.columnconfigure(1, weight=1)
- 
+
+
+        # language: the system default plus the available languages, sorted by name
         ttk.Label(sec1, text=_("Language:")).grid(row=0, column=0, sticky="w", pady=4)
+        # The available languages, as {code: name}.
         langs = available_languages()
+        # The keys of the language choices: "system" first, then the language codes.
         self._lang_keys = ["system"] + sorted(langs, key=lambda c: langs[c].lower())
-        if self.lang_choice.get() not in self._lang_keys:  # lingua salvata ma non più installata
+        # a saved language that is no longer installed falls back to the system one
+        if self.lang_choice.get() not in self._lang_keys:
             self.lang_choice.set("system")
+        # The labels of the language choices, in the same order as the keys.
         lang_labels = [pgettext("language option", "System default")] + [langs[c] for c in self._lang_keys[1:]]
         self.lang_combo = ttk.Combobox(sec1, values=lang_labels, state="readonly")
         self.lang_combo.current(self._lang_keys.index(self.lang_choice.get()))
         self.lang_combo.grid(row=0, column=1, sticky="ew", padx=(10, 0), pady=4)
- 
+
+        # theme: system default, light or dark
         ttk.Label(sec1, text=_("Theme:")).grid(row=1, column=0, sticky="w", pady=4)
+        # The keys of the theme choices.
         self._theme_keys = ["system", "light", "dark"]
+        # The labels of the theme choices, in the same order as the keys.
         theme_labels = [pgettext("theme option", "System default"), _("Light"), _("Dark")]
         self.theme_combo = ttk.Combobox(sec1, values=theme_labels, state="readonly")
         self.theme_combo.current(self._theme_keys.index(self.theme_choice.get()))
         self.theme_combo.grid(row=1, column=1, sticky="ew", padx=(10, 0), pady=4)
- 
+
+        # text size: buttons to reduce and increase it, with the current value
         ttk.Label(sec1, text=_("Text size:")).grid(row=2, column=0, sticky="w", pady=4)
+        # The row that contains the text size controls.
         size_row = ttk.Frame(sec1)
         size_row.grid(row=2, column=1, sticky="w", padx=(10, 0), pady=4)
         self.btn_font_down = ttk.Button(
-            size_row, text="A−", width=4, command=lambda: self._change_font(-FONT_SCALE_STEP)
+            size_row, text="A-", width=4, command=lambda: self._change_font(-FONT_SCALE_STEP)
         )
         self.btn_font_down.pack(side="left")
         self.font_pct_label = ttk.Label(size_row, width=6, anchor="center")
@@ -167,52 +272,82 @@ class SettingsDialog(tk.Toplevel):
         )
         self.btn_font_up.pack(side="left")
         self._update_font_controls()
- 
-        # --- Sezione Scansione e destinazione
+
+    def _build_scan_section(self, container: ttk.Frame) -> None:
+        """
+        Function that builds the section of the scan and destination: the scan options and the destination folder name.
+
+        :param container: the frame that contains the sections of the dialog.
+        """
+
+
+        # The section of the scan options and of the destination folder.
         sec2 = ttk.LabelFrame(container, text=_("Scan & destination"), padding=10)
         sec2.pack(fill="x", pady=(0, 10))
         sec2.columnconfigure(1, weight=1)
- 
+
+
+        # the two checkboxes: ignore the hidden files and copy the kept file by default
         ttk.Checkbutton(
             sec2, text=_("Ignore hidden and system files/folders (e.g. .DS_Store, Thumbs.db)"), variable=self.ignore_hidden_var
         ).grid(row=0, column=0, columnspan=2, sticky="w", pady=2)
- 
+
         ttk.Checkbutton(
             sec2, text=_("Check “Also copy kept file” by default"), variable=self.default_copy_var
         ).grid(row=1, column=0, columnspan=2, sticky="w", pady=2)
- 
+
+        # the name of the destination folder
         ttk.Label(sec2, text=_("Destination folder name:")).grid(
             row=2, column=0, sticky="w", pady=(6, 2)
         )
         ttk.Entry(sec2, textvariable=self.dest_name_var).grid(
             row=2, column=1, sticky="ew", padx=(10, 0), pady=(6, 2)
         )
- 
-        # --- Sezione Cartelle escluse
+
+    def _build_excluded_section(self, container: ttk.Frame) -> None:
+        """
+        Function that builds the section of the automatically excluded folders.
+
+        The section has a hint, the list of the excluded folders with its scrollbar and the buttons to add and remove
+        folders.
+
+        :param container: the frame that contains the sections of the dialog.
+        """
+
+
+        # The section of the excluded folders.
         sec3 = ttk.LabelFrame(container, text=_("Automatically excluded folders"), padding=10)
         sec3.pack(fill="both", expand=True)
         sec3.rowconfigure(1, weight=1)
         sec3.columnconfigure(0, weight=1)
- 
+
+
+        # the hint on what can be added
         ttk.Label(sec3, text=_("You can add full paths or folder names (e.g. .git, node_modules)."), wraplength=540).grid(
             row=0, column=0, columnspan=2, sticky="w", pady=(0, 6)
         )
- 
+
+        # the list of the excluded folders, with its scrollbar
+        # The frame that contains the list and its scrollbar.
         list_frame = ttk.Frame(sec3)
         list_frame.grid(row=1, column=0, sticky="nsew")
         list_frame.rowconfigure(0, weight=1)
         list_frame.columnconfigure(0, weight=1)
- 
+
         self.excl_listbox = tk.Listbox(
             list_frame, height=5, selectmode="extended", relief="flat", bd=1
         )
+        # The vertical scrollbar of the list.
         sb = ttk.Scrollbar(list_frame, orient="vertical", command=self.excl_listbox.yview)
         self.excl_listbox.configure(yscrollcommand=sb.set)
         self.excl_listbox.grid(row=0, column=0, sticky="nsew")
         sb.grid(row=0, column=1, sticky="ns")
+        # fill the list with the excluded folders (item is the folder being added)
         for item in self.excluded_items:
             self.excl_listbox.insert("end", item)
- 
+
+        # the buttons to add and remove folders
+        # The frame that contains the buttons next to the list.
         side_btns = ttk.Frame(sec3)
         side_btns.grid(row=1, column=1, sticky="ns", padx=(8, 0))
         ttk.Button(side_btns, text=_("Add folder…"), command=self._add_folder).pack(
@@ -221,8 +356,15 @@ class SettingsDialog(tk.Toplevel):
         ttk.Button(side_btns, text=_("Remove selected"), command=self._remove_selected).pack(
             fill="x"
         )
- 
-    def _apply_theme(self):
+
+
+    def _apply_theme(self) -> None:
+        """
+        Function that applies the colors of the current theme to the dialog and to the list of the excluded folders.
+        """
+
+
+        # The colors of the current theme.
         palette = self.app.palette
         self.configure(background=palette["bg"])
         self.excl_listbox.configure(
@@ -233,47 +375,99 @@ class SettingsDialog(tk.Toplevel):
             highlightbackground=palette["border"],
             highlightcolor=palette["accent"],
         )
- 
-    def _add_folder(self):
+
+
+    def _add_folder(self) -> None:
+        """
+        Function that asks the user for a folder and adds it to the excluded ones.
+
+        The folder is added as an absolute resolved path, unless it is already in the list.
+        """
+
+
+        # The folder chosen by the user, empty if the dialog was cancelled.
         folder = filedialog.askdirectory(title=_("Choose a folder to exclude"), parent=self)
+
+        # dialog cancelled: nothing to add
         if not folder:
             return
+        # The absolute resolved path of the folder.
         norm = str(Path(folder).resolve())
+        # add the folder only once
         if norm not in self.excluded_items:
             self.excluded_items.append(norm)
             self.excl_listbox.insert("end", norm)
- 
-    def _remove_selected(self):
+
+
+    def _remove_selected(self) -> None:
+        """
+        Function that removes the folders selected in the list from the excluded ones.
+        """
+
+
+        # The positions of the selected items.
         sel = list(self.excl_listbox.curselection())
+
+        # remove from the last to the first, so that the positions stay valid (idx is the position being removed)
         for idx in reversed(sel):
             self.excl_listbox.delete(idx)
             del self.excluded_items[idx]
- 
-    def _restore_defaults(self):
+
+
+    def _restore_defaults(self) -> None:
+        """
+        Function that restores all the settings of the dialog to their default values, after the confirmation of the
+        user.
+
+        @note The values are only changed in the dialog (the text size is also applied live): they are stored when the
+        user saves.
+        """
+
+
+        # ask for the confirmation
         if not messagebox.askyesno(
             _("Settings"), _("Do you want to restore all settings to their default values?"), parent=self
         ):
             return
+
+        # restore the language, the theme and the text size
         self.lang_combo.current(self._lang_keys.index(DEFAULT_SETTINGS["language"]))
         self.theme_combo.current(self._theme_keys.index(DEFAULT_SETTINGS["theme"]))
         self.font_pct = DEFAULT_SETTINGS["font_scale"]
         self.app.set_font_scale(self.font_pct)
         self._update_font_controls()
         self._fit_window()
+        # restore the scan options and the destination folder
         self.ignore_hidden_var.set(DEFAULT_SETTINGS["ignore_hidden"])
         self.default_copy_var.set(DEFAULT_SETTINGS["default_copy_keep"])
         self.dest_name_var.set(DEFAULT_SETTINGS["ignore_dir_name"])
+        # empty the list of the excluded folders
         self.excluded_items.clear()
         self.excl_listbox.delete(0, "end")
- 
-    def _save(self):
+
+
+    def _save(self) -> None:
+        """
+        Function that saves the settings: it applies them to the application and closes the dialog.
+
+        If the name of the destination folder is not valid, a warning is shown and the default name is used.
+
+        @note The new settings are applied through the apply_settings method of the main window.
+        """
+
+
+        # The name of the destination folder typed by the user.
         raw_dest = self.dest_name_var.get().strip()
+        # The name of the destination folder after the cleaning of the core.
         sanitized_dest = core.sanitize_ignore_dir_name(raw_dest)
+
+        # warn the user if the name was not valid
         if raw_dest and raw_dest != sanitized_dest:
             messagebox.showwarning(
                 _("Settings"), _("Invalid folder name. “.ignore” will be used."), parent=self
             )
- 
+
+        # The new settings, as read from the dialog.
         new_settings = {
             "language": self._lang_keys[self.lang_combo.current()],
             "theme": self._theme_keys[self.theme_combo.current()],
@@ -283,6 +477,14 @@ class SettingsDialog(tk.Toplevel):
             "default_copy_keep": bool(self.default_copy_var.get()),
             "font_scale": self.font_pct,
         }
+
+        # apply the settings and close the dialog
         self._saved = True
-        self.app.apply_settings(new_settings)
+        error = self.app.apply_settings(new_settings)
         self.destroy()
+        if error:
+            messagebox.showwarning(
+                _("Settings"),
+                _("The settings could not be saved:\n{err}").format(err=error),
+                parent=self.app,
+            )
