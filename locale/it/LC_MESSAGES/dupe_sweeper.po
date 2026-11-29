@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  Dedupe\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-27 09:45+0100\n"
+"POT-Creation-Date: 2026-11-29 15:32+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: it\n"
@@ -70,7 +70,6 @@ msgstr ""
 " per contrassegnarlo come quello da tenere; barra spaziatrice o fai clic "
 "con il pulsante destro del mouse per saltare un gruppo."
 
-#, fuzzy
 msgid "File"
 msgstr "File"
 
@@ -316,10 +315,6 @@ msgstr ""
 "Impossibile aprire il file:\n"
 "{err}"
 
-#, fuzzy
-msgid "Dedupe - duplicate files"
-msgstr "DupeSweeper - file duplicati"
-
 #, python-brace-format
 msgid ""
 "Unable to open folder:\n"
@@ -562,3 +557,4 @@ msgid ""
 msgstr ""
 "Le impostazioni non possono essere salvate:\n"
 "{err}"
+
