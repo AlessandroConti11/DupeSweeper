@@ -1,8 +1,9 @@
 # Packaging DupeSweeper
 
 This folder contains everything needed to turn the Python source into something an end user can install: 
-- Windows installer
-- Linux `.deb` package.
+- Windows installer,
+- Linux `.deb` package,
+- Linux AppImage.
 
 
 ## Overview
@@ -19,7 +20,8 @@ The process has two steps, the same on every platform:
 |---|---|---|---|
 | Windows | `DupeSweeper-Setup-<version>.exe` (Inno Setup installer) | `Windows/` | [Windows/README.md](Windows/README.md) |
 | Linux | `dupesweeper_<version>_amd64.deb` | `Linux/` | [Linux/README.md](Linux/README.md) |
-
+| Linux | `DupeSweeper-<version>-x86_64.AppImage` | `Linux/` | [Linux/README.md](Linux/README.md) |
+ 
 > **Note:** PyInstaller does not cross-compile. The Windows build must be made
 > on Windows and the Linux builds on Linux.
 
@@ -88,6 +90,7 @@ version, update all of them with the same value:
 |---|---|
 | `packaging/Windows/DupeSweeper.iss` | `#define AppVersion` |
 | `packaging/Linux/build_deb.sh` | `VERSION` |
+| `packaging/Linux/build_appimage.sh` | `VERSION` |
 | `CHANGELOG.md` | a new section for the version |
 
 The version follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`
@@ -100,7 +103,7 @@ The version follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PAT
 ## Platform guides
 
 - [Windows](Windows/README.md): Inno Setup installer.
-- [Linux](Linux/README.md): `.deb` package.
+- [Linux](Linux/README.md): `.deb` package and AppImage.
 
 
 ## Publishing a release on GitHub
@@ -119,6 +122,7 @@ The version follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PAT
    release notes (they can be copied from `CHANGELOG.md`) and attach the files:
    - `DupeSweeper-Setup-<version>.exe`
    - `dupesweeper_<version>_amd64.deb`
+   - `DupeSweeper-x86_64.AppImage`
 
 6. Publish the release.
 
