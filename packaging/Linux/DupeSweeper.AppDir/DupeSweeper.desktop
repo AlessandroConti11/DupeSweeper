@@ -6,3 +6,4 @@ Exec=DupeSweeper
 Icon=dupe_sweeper
 Categories=Utility;
 Terminal=false
+StartupWMClass=DupeSweeper
