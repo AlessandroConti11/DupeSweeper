@@ -2,9 +2,12 @@
 *.spec
 *.diff
 DupeSweeper_settings.json
+*.AppImage
+*.DirIcon
 
 __pycache__/
 build/
 dist/
 installer/
 .vscode/
+usr/
