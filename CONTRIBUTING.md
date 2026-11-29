@@ -7,7 +7,7 @@ translations are all welcome. This guide explains how to contribute.
 ## Ways to contribute
 
 - **Report a bug** or **suggest a feature** by opening an issue.
-- **Translate** the interface: see [locale/README.md](locale/README.md). No
+- **Translate** the interface: see [locale/README](locale/README.md). No
   programming is needed.
 - **Improve the documentation.**
 - **Send a fix or a new feature** with a pull request.
@@ -40,7 +40,7 @@ project, and lets us agree on the idea first.
 2. Create a **branch** from `main`, with a short and clear name:
    `fix/skip-group-summary`, `feat/cli-dry-run`, `translation-de`.
 3. Set up the development environment, see
-   [src/README.md](src/README.md#development-environment).
+   [src/README](src/README.md#development-environment).
 4. Make your changes, keeping each pull request about **one topic**: a small
    change is reviewed faster.
 5. Check your work (see [Testing](#testing)).
@@ -59,7 +59,7 @@ Before sending it, check that:
 
 ## Understanding the code
 
-Read [src/README.md](src/README.md): it explains the structure, the modules and the
+Read [src/README](src/README.md): it explains the structure, the modules and the
 **rules on the dependencies** between them. In short:
 
 - the core does not know about the interface;
@@ -97,7 +97,7 @@ Read [src/README.md](src/README.md): it explains the structure, the modules and 
   `CamelCase` for classes. Files and modules are named `dupe_sweeper_<topic>.py`.
 - **Text in English:** names, comments and documentation are in English.
 - **Translatable texts of the GUI** use `_()`, `ngettext()`, `pgettext()` or `N_()`
-  (see [src/README.md](src/README.md#internationalization-in-the-code)), are
+  (see [src/README](src/README.md#internationalization-in-the-code)), are
   written in English, and are never built by joining pieces of text. The CLI is
   English only and does not use gettext.
 - Keep the code **simple**: prefer short functions, and split a long one into
@@ -165,7 +165,7 @@ in the pull request what you tried.
 - **GUI:** start the program and go through the feature you changed.
 - **CLI:** run it on the same folder and compare the result with the GUI.
 - **Translations:** compile the `.mo` files and start the program in the languages
-  you changed, as explained in [locale/README.md](locale/README.md#testing-the-translation).
+  you changed, as explained in [locale/README](locale/README.md#testing-the-translation).
 - **Platforms:** if you can, try on both Windows and Linux. Mention which one you
   used.
 
@@ -174,7 +174,7 @@ Adding automated tests, for example for the core, is a very welcome contribution
 
 ## Translations
 
-Translations have their own guide: [locale/README.md](locale/README.md). A pull
+Translations have their own guide: [locale/README](locale/README.md). A pull
 request that adds a language should change only that language's
 `locale/<lang>/LC_MESSAGES/dupe_sweeper.po` file.
 
@@ -184,8 +184,7 @@ request that adds a language should change only that language's
 By contributing, you agree that your contribution is released under the same
 license as the project, see [LICENSE](LICENSE).
 
+## Code of Conduct
 
-## Behavior
-
-Be respectful and constructive with everyone. Discussions are about the code and
-the ideas, never about the people.
+Everyone who takes part in the project is expected to follow the
+[Code of Conduct](CODE_OF_CONDUCT.md).
