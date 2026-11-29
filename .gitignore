@@ -1,6 +1,7 @@
 *.mo
 *.spec
 *.diff
+DupeSweeper_settings.json
 
 __pycache__/
 build/
