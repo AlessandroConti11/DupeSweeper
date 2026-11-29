@@ -93,6 +93,8 @@ def _locale_dirs() -> list:
     # add the bundled folder first, so that it has the lowest priority
     if bundled:
         dirs.append(Path(bundled) / "locale")
+    # add the "locale" folder of the project, used when running from the source
+    dirs.append(Path(__file__).resolve().parents[2] / "locale")
     dirs.append(_app_base_dir() / "locale")
 
     return dirs
