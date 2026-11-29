@@ -628,7 +628,7 @@ def apply_plan(
                 copied += 1
             except OSError as e:
                 # record the failed copy (e is the error raised)
-                errors.append(f"Copia di {keep}: {e}")
+                errors.append(f"Copy of {keep}: {e}")
             done += 1
             if progress:
                 progress("apply", done, total)
@@ -642,7 +642,7 @@ def apply_plan(
                 moved += 1
             except OSError as e:
                 # record the failed move (e is the error raised)
-                errors.append(f"Spostamento di {d}: {e}")
+                errors.append(f"Moving of {d}: {e}")
             done += 1
             if progress:
                 progress("apply", done, total)
