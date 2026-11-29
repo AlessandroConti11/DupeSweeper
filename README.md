@@ -2,8 +2,8 @@
 
 **Find duplicate files and clean them up safely.**
 
-![Version](https://img.shields.io/github/v/release/AlessandroConti11/DupeSweeper)
-![License](https://img.shields.io/github/license/AlessandroConti11/DupeSweeper)
+![Version](https://img.shields.io/github/v/release/AlessandroConti11/DupeSweeper?cacheSeconds=60)
+![License](https://img.shields.io/github/license/AlessandroConti11/DupeSweeper?cacheSeconds=60)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-blue)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 
