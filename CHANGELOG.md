@@ -9,6 +9,24 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 
+## [1.2.0] - 2026-12-18
+
+### Added
+
+- Undo of the last operation: every run writes a journal in the destination folder
+  (`.ignore/.journal`) and the new button "Undo last operation" in the GUI, or
+  `--undo` in the CLI (also with `--dry-run` and `--yes`), moves the duplicates back
+  to their original place. A file is never overwritten: if its original place is
+  occupied, or it is no longer in the destination folder, it is skipped and the
+  reason is shown. The copies of the kept files are left in the destination folder.
+
+### Fixed
+
+- In the GUI, choosing a file in a group where keeping it would keep every file
+  (for example a group of two files) now makes it the only file kept, instead of
+  being refused.
+
+
 ## [1.1.0] - 2026-12-18
 
 ### Added
@@ -58,5 +76,6 @@ First public release.
 
 
 [Unreleased]: https://github.com/AlessandroConti11/DupeSweeper/compare/v1.0.0...HEAD
+[1.2.0]: https://github.com/AlessandroConti11/DupeSweeper/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/AlessandroConti11/DupeSweeper/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/AlessandroConti11/DupeSweeper/releases/tag/v1.0.0

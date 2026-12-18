@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 
 
 # The version of the package.
-VERSION=1.1.0
+VERSION=1.2.0
 # The root folder of the package, whose content will end up inside the .deb.
 PKG=build/DupeSweeper_${VERSION}_amd64
 
