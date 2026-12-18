@@ -16,8 +16,7 @@ class ResultsMixin:
     Class that groups the methods of the main window that handle the results: the groups of duplicates and their
     tree, the file to keep in each group and the groups to skip.
 
-    Each group is a dictionary {"paths": list of the identical files, "keep": the file to keep, "skip": True if the
-    group is skipped}. In the tree the group rows have the identifier "g<n>" and the file rows "g<n>:<i>".
+    Each group is a dictionary {"paths": list of the identical files, "keeps": set of the files to keep, "skip": True if the group is skipped}.
 
     @note It is a mixin: it relies on the attributes created by the main window (groups, tree, busy, palette,
     status_var) and on the methods _clear_preview and _update_buttons.
@@ -62,8 +61,8 @@ class ResultsMixin:
         """
 
 
-        # The groups in the format of the window, as dictionaries with the files, the file to keep and the skip flag.
-        self.groups = [{"paths": g, "keep": g[0], "skip": False} for g in groups]
+        # The groups in the format of the window, as dictionaries with the files, the files to keep and the skip flag.
+        self.groups = [{"paths": g, "keeps": {g[0]}, "skip": False} for g in groups]
         self.tree.delete(*self.tree.get_children())
 
         # nothing found: say it and stop
@@ -92,10 +91,10 @@ class ResultsMixin:
         active = [g for g in self.groups if not g["skip"]]
         # The number of skipped groups.
         n_skip = len(self.groups) - len(active)
-        # The number of duplicate files in the active groups.
-        n_dups = sum(len(g["paths"]) - 1 for g in active)
+        # The number of duplicate files in the active groups, i.e. the files that will be moved.
+        n_dups = sum(len(g["paths"]) - len(g["keeps"]) for g in active)
         # The recoverable space of the active groups, in bytes.
-        saved = sum(file_size(g["paths"][0]) * (len(g["paths"]) - 1) for g in active)
+        saved = sum(file_size(g["paths"][0]) * (len(g["paths"]) - len(g["keeps"])) for g in active)
         # The summary text.
         text = _("{groups}, {dups} (≈ {saved} recoverable).").format(
             groups=ngettext("{n} group", "{n} groups", len(active)).format(n=len(active)),
@@ -151,8 +150,8 @@ class ResultsMixin:
 
         # add a row for each file (i is the position of the file, p its path)
         for i, p in enumerate(g["paths"]):
-            # True if the file is the one to keep.
-            keep = p == g["keep"]
+            # True if the file is one of those to keep.
+            keep = p in g["keeps"]
             # The action shown and the tag that gives its color, in this order.
             if g["skip"]:
                 action, tag = _("SKIP"), "skip"
@@ -182,7 +181,7 @@ class ResultsMixin:
             return
         # The identifier of the group and the position of the file, in this order.
         gid, idx = iid.split(":")
-        self._set_keep(int(gid[1:]), int(idx))
+        self._toggle_keep(int(gid[1:]), int(idx))
 
     def _set_keep(self, n: int, i: int) -> None:
         """
@@ -197,9 +196,50 @@ class ResultsMixin:
 
         # The group to update.
         g = self.groups[n]
-        g["keep"] = g["paths"][i]
+        g["keeps"] = {g["paths"][i]}
         # choosing the file to keep includes the group again
         g["skip"] = False
+        self._draw_group(n)
+        self.tree.selection_set(f"g{n}:{i}")
+        self.status_var.set(self._summary_text())
+        self._update_buttons()
+
+    def _toggle_keep(self, n: int, i: int) -> None:
+        """
+        Function that adds a file to the files to keep of a group, or removes it if it is already among them.
+
+        If the group was skipped, it is included again and the file becomes the only one to keep. A group must always
+        keep at least one file and move at least one file: a change that would break this rule is refused and the
+        status line explains why.
+
+        :param n: the index of the group.
+        :param i: the position of the file in the group.
+        """
+
+
+        # The group to update.
+        g = self.groups[n]
+        # The file under the mouse.
+        path = g["paths"][i]
+
+        # a skipped group is included again, with only this file kept
+        if g["skip"]:
+            self._set_keep(n, i)
+            return
+
+        if path in g["keeps"]:
+            # the last file kept cannot be removed
+            if len(g["keeps"]) == 1:
+                self.status_var.set(_("Each group must keep at least one file."))
+                return
+            g["keeps"].discard(path)
+        else:
+            # keeping every file would leave nothing to move
+            if len(g["keeps"]) + 1 >= len(g["paths"]):
+                self.status_var.set(_("At least one file of the group must be moved: skip the group to leave it untouched."))
+                return
+            g["keeps"].add(path)
+
         self._draw_group(n)
         self.tree.selection_set(f"g{n}:{i}")
         self.status_var.set(self._summary_text())

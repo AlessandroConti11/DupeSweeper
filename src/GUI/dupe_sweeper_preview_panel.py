@@ -47,7 +47,7 @@ class PreviewPanelMixin:
     the selected file and the buttons to keep, open and show the file.
 
     @note It is a mixin: it relies on the attributes created by the main window (tree, groups, busy, font_title and
-    so on) and on the methods _set_keep and _on_pv_configure, defined by the other mixins.
+    so on) and on the methods _toggle_keep and _on_pv_configure, defined by the other mixins.
     """
 
 
@@ -203,7 +203,7 @@ class PreviewPanelMixin:
         s = self._selected()
 
         if s and not self.busy:
-            self._set_keep(s[0], s[1])
+            self._toggle_keep(s[0], s[1])
 
 
     def _pv_box(self) -> tuple[int, int]:
@@ -502,4 +502,4 @@ class PreviewPanelMixin:
             else:
                 subprocess.Popen(["xdg-open", str(p.parent)])
         except Exception as e:  # noqa: BLE001
-            messagebox.showerror(_("Dedupe - duplicate files"), _("Unable to open folder:\n{err}").format(err=e))
+            messagebox.showerror(_("DupeSweeper - duplicate files"), _("Unable to open folder:\n{err}").format(err=e))

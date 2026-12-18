@@ -39,18 +39,21 @@ def progress(stage: str, done: int, total: int) -> None:
     print(f"\r{message:<65}", end="", flush=True)
 
 
-def choose_keep(group: list[Path], auto_keep: bool) -> Path | None:
+def choose_keep(group: list[Path], auto_keep: bool) -> list[Path] | None:
     """
-    Function that chooses the file to keep in a group of identical files.
+    Function that chooses the files to keep in a group of identical files.
 
     The recommended file is the first of the group. If auto_keep is False and the group has at least two files, the
-    user is asked to choose a file, to skip the group, or to press ENTER for the recommended one.
+    user is asked to choose one or more files (e.g. "1,3" or "1-2"), to skip the group, or to press ENTER for the
+    recommended one.
 
     @note When the input ends (EOF) the recommended file is returned.
 
+    @note At least one file must be moved, so keeping every file of the group is not accepted (use skip instead).
+
     :param group: the group of identical files, sorted so that the first is the recommended one.
     :param auto_keep: True to keep the recommended file without asking, False to ask the user.
-    :return: the file to keep, or None to skip the whole group.
+    :return: the list of the files to keep, or None to skip the whole group.
     """
 
 
@@ -59,10 +62,10 @@ def choose_keep(group: list[Path], auto_keep: bool) -> Path | None:
 
     # no question needed: keep the recommended file
     if auto_keep or len(group) < 2:
-        return default
+        return [default]
 
     # show the candidates (i is the number shown to the user, path the candidate file)
-    print("\nChoose which file to keep:")
+    print("\nChoose which files to keep:")
     for i, path in enumerate(group, start=1):
         # The tag that marks the recommended file.
         marker = " [recommended]" if path == default else ""
@@ -73,32 +76,37 @@ def choose_keep(group: list[Path], auto_keep: bool) -> Path | None:
         try:
             # The answer of the user, without spaces and lowercase.
             choice = input(
-                f"Choice [1-{len(group)}, s to skip group, ENTER for 1]: "
+                f"Choice [1-{len(group)}, e.g. 1,3 or 1-2, s to skip group, ENTER for 1]: "
             ).strip().lower()
         except EOFError:
             print("\nInput ended. Using recommended candidate.")
-            return default
+            return [default]
 
         # empty answer: recommended file
         if not choice:
-            return default
+            return [default]
         # skip the whole group
         if choice in {"s", "skip"}:
             return None
 
         # numeric answer: the file at that position
         try:
-            # The position chosen by the user, starting from 1.
-            index = int(choice)
-            if 1 <= index <= len(group):
-                return group[index - 1]
+            # The positions chosen by the user, starting from 1 (a single number, a list or a range).
+            selected = parse_group_selection(choice, len(group))
         except ValueError:
-            pass
+            print(f"Invalid choice. Enter numbers between 1 and {len(group)} (e.g. 1,3 or 1-2), or 's' to skip.")
+            continue
 
-        print(f"Invalid choice. Enter a number between 1 and {len(group)}, or 's' to skip.")
+        # keeping every file would leave nothing to move
+        if len(selected) == len(group):
+            print("You selected every file: there would be nothing to move. Use 's' to skip the group.")
+            continue
+
+        # the chosen files, in the order of the group
+        return [group[i - 1] for i in sorted(selected)]
 
 
-def display_group(index: int, group: list[Path], keep: Path | None, copy_keep: bool) -> None:
+def display_group(index: int, group: list[Path], keep: list[Path] | None, copy_keep: bool) -> None:
     """
     Function that displays a group of duplicate files together with the action planned for each file.
 
@@ -107,7 +115,7 @@ def display_group(index: int, group: list[Path], keep: Path | None, copy_keep: b
 
     :param index: the number of the group, starting from 1.
     :param group: the group of identical files.
-    :param keep: the file to keep, or None if the group is skipped.
+    :param keep: the files to keep, or None if the group is skipped.
     :param copy_keep: True if the kept file is also copied into the destination folder, False otherwise.
     """
 
@@ -121,7 +129,7 @@ def display_group(index: int, group: list[Path], keep: Path | None, copy_keep: b
         # The action planned for the file.
         if keep is None:
             action = "SKIP"
-        elif path == keep:
+        elif path in keep:
             action = "KEEP"
             if copy_keep:
                 action += " + COPY"
@@ -132,7 +140,7 @@ def display_group(index: int, group: list[Path], keep: Path | None, copy_keep: b
 
 def build_plan(
     groups: list[list[Path]], auto_keep: bool, copy_keep: bool, only: set[int] | None = None
-) -> tuple[list[tuple[Path, list[Path]]], int]:
+) -> tuple[list[tuple[list[Path], list[Path]]], int]:
     """
     Function that builds the deduplication plan from the groups of duplicates.
 
@@ -143,11 +151,11 @@ def build_plan(
     :param auto_keep: True to keep the recommended file of each group without asking, False to ask the user.
     :param copy_keep: True if the kept files are also copied into the destination folder, False otherwise.
     :param only: the numbers of the groups to process (starting from 1), or None to process all of them.
-    :return: the tuple (plan as a list of (file to keep, list of duplicates), number of skipped groups).
+    :return: the tuple (plan as a list of (files to keep, list of duplicates), number of skipped groups).
     """
 
 
-    # The list of (file to keep, duplicates to move), one item per processed group.
+    # The list of (files to keep, duplicates to move), one item per processed group.
     plan = []
     # The number of skipped groups.
     skipped = 0
@@ -155,7 +163,7 @@ def build_plan(
     # examine each group (index is the number of the group, group its files)
     for index, group in enumerate(groups, start=1):
         if only is not None and index not in only:
-            # The file to keep in the group, or None if the group is skipped.
+            # The files to keep in the group, or None if the group is skipped.
             keep = None  # not selected: skip without asking
         else:
             keep = choose_keep(group, auto_keep)
@@ -165,7 +173,7 @@ def build_plan(
         if keep is None:
             skipped += 1
             continue
-        plan.append((keep, [path for path in group if path != keep]))
+        plan.append((keep, [path for path in group if path not in keep]))
 
     return plan, skipped
 
@@ -430,7 +438,7 @@ def main() -> int:
             return 0
 
         # The number of files to copy.
-        total_copy = len(plan) if copy_keep else 0
+        total_copy = sum(len(keeps) for keeps, _ in plan) if copy_keep else 0
         # The number of files to move.
         total_move = sum(len(dups) for _, dups in plan)
 

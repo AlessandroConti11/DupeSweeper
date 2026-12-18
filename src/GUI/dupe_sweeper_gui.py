@@ -97,7 +97,7 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
 
         # The root folder of the last search, or None before the first one.
         self.root_dir = None
-        # The groups of duplicates, as [{"paths": [Path], "keep": Path}].
+        # The groups of duplicates, as [{"paths": [Path], "keeps": set[Path], "skip": bool}].
         self.groups = []
 
         # The folder typed or chosen by the user.
@@ -185,7 +185,7 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         self.filter_detail_label.bind("<Configure>", self._on_filter_detail_configure)
 
         # hint on how to use the tree
-        self.lbl_hint = ttk.Label(self, text=_("Click a file to preview; double-click (or “Keep this file”) to mark it as the one to keep; space bar or right-click to skip a group."), style="Muted.TLabel")
+        self.lbl_hint = ttk.Label(self, text=_("Click a file to preview; double-click (or “Keep this file”) to keep or unkeep it; space bar or right-click to skip a group."), style="Muted.TLabel")
         self.lbl_hint.pack(anchor="w", padx=12)
 
         # paned area: tree of the groups on the left, preview panel on the right
@@ -529,28 +529,39 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
             return
         # The name of the destination folder.
         dest_name = self.settings.get("ignore_dir_name", core.IGNORE_DIR_NAME)
-        # The plan as a list of (file to keep, duplicates to move), one item per group that is not skipped.
+        # The plan as a list of (files to keep, duplicates to move), one item per group that is not skipped.
         plan = []
 
         # build the plan (g is the group being examined)
         for g in self.groups:
             if g["skip"]:
                 continue
-            # The duplicates of the group, i.e. every file except the one to keep.
-            dups = [p for p in g["paths"] if p != g["keep"]]
-            plan.append((g["keep"], dups))
+            # The files to keep in the group, in the order of the group.
+            keeps = [p for p in g["paths"] if p in g["keeps"]]
+            # The duplicates of the group, i.e. every file that is not kept.
+            dups = [p for p in g["paths"] if p not in g["keeps"]]
+            # nothing to keep or nothing to move: the group does not need any operation
+            if not keeps or not dups:
+                continue
+            plan.append((keeps, dups))
         # nothing to do if every group is skipped
         if not plan:
             return
 
         # The number of files to move.
         n_move = sum(len(d) for __, d in plan)
+        # The number of files to keep (and to copy, if requested).
+        n_keep = sum(len(k) for k, __ in plan)
         # True if the kept files are also copied into the destination folder.
         copy_keep = self.copy_keep_var.get()
         # The confirmation message, with the right plural forms.
         msg = ngettext("{n_move} file will be moved to:\n{dest_path}\n", "{n_move} files will be moved to:\n{dest_path}\n", n_move).format(n_move=n_move, dest_path=self.root_dir / dest_name)
         if copy_keep:
-            msg += ngettext("and the {n_keep} kept file will also be copied there.\n", "and the {n_keep} kept files will also be copied there.\n", len(plan)).format(n_keep=len(plan))
+            msg += ngettext(
+                "and the {n_keep} kept file will also be copied there.\n",
+                "and the {n_keep} kept files will also be copied there.\n",
+                n_keep,
+            ).format(n_keep=n_keep)
         msg += _("\nProceed?")
 
         # ask for the confirmation

@@ -575,7 +575,7 @@ def unique_destination(ignore_dir: Path, name: str) -> Path:
 
 def apply_plan(
     root: Path | str,
-    plan: Sequence[tuple[Path, list[Path]]],
+    plan: Sequence[tuple[Sequence[Path], list[Path]]],
     copy_keep: bool = True,
     progress: Callable[[str, int, int], None] | None = None,
     cancel: Callable[[], bool] | None = None,
@@ -584,15 +584,17 @@ def apply_plan(
     """
     Function that applies the plan of duplicates, moving them into the destination folder.
 
-    The duplicates are moved into <root>/<ignore_dir_name>; if copy_keep is True the file to keep is copied there too.
+    The duplicates are moved into <root>/<ignore_dir_name>; if copy_keep is True the files to keep are copied there too.
     The errors do not stop the operation: they are collected and returned.
 
     @note The progress callback is called as progress("apply", operations_done, total_operations).
 
     @warning The function raises Cancelled as soon as the cancel callback returns True.
 
+    @warning A file must not appear both among the files to keep and among the duplicates of the same group.
+
     :param root: the root folder that contains the destination folder.
-    :param plan: the list of tuples (keep, [duplicates]), where keep is the file to keep and the second element the list of its duplicates.
+    :param plan: the list of tuples ([keeps], [duplicates]), where the first element is the list of the files to keep (at least one) and the second the list of the files to move.
     :param copy_keep: True to copy the file to keep into the destination folder too, False otherwise.
     :param progress: the callback called with (phase, done, total) to report the progress, or None.
     :param cancel: the callable that returns True when the operation has to be cancelled, or None.
@@ -605,8 +607,8 @@ def apply_plan(
     dest_name = sanitize_ignore_dir_name(ignore_dir_name)
     # The path of the destination folder.
     ignore_dir = Path(root) / dest_name
-    # The total number of operations to perform (one per duplicate, plus one per kept file if it has to be copied).
-    total = sum(len(dups) + (1 if copy_keep else 0) for _, dups in plan)
+    # The total number of operations to perform (one per duplicate, plus one per kept file if they have to be copied).
+    total = sum(len(dups) + (len(keeps) if copy_keep else 0) for keeps, dups in plan)
     # The number of operations done, of files moved and of files copied so far.
     done = moved = copied = 0
     # The messages of the errors that occurred.
@@ -616,22 +618,26 @@ def apply_plan(
     if plan:
         ignore_dir.mkdir(exist_ok=True)
 
-    # process each group (keep is the file to keep, dups its duplicates)
-    for keep, dups in plan:
+    # process each group (keeps are the files to keep, dups the duplicates to move)
+    for keeps, dups in plan:
         # abort if the user cancelled the operation
         _check(cancel)
 
-        # copy the file to keep into the destination folder if requested
+        # copy the files to keep into the destination folder if requested
         if copy_keep:
-            try:
-                shutil.copy2(keep, unique_destination(ignore_dir, keep.name))
-                copied += 1
-            except OSError as e:
-                # record the failed copy (e is the error raised)
-                errors.append(f"Copy of {keep}: {e}")
-            done += 1
-            if progress:
-                progress("apply", done, total)
+            # copy each file to keep (keep is the file being copied)
+            for keep in keeps:
+                # abort if the user cancelled the operation
+                _check(cancel)
+                try:
+                    shutil.copy2(keep, unique_destination(ignore_dir, keep.name))
+                    copied += 1
+                except OSError as e:
+                    # record the failed copy (e is the error raised)
+                    errors.append(f"Copy of {keep}: {e}")
+                done += 1
+                if progress:
+                    progress("apply", done, total)
 
         # move each duplicate into the destination folder (d is the duplicate being moved)
         for d in dups:
