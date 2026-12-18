@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  Dedupe\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-29 15:32+0100\n"
+"POT-Creation-Date: 2026-12-18 10:27+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: it\n"
@@ -62,13 +62,14 @@ msgstr "Tipi di file:"
 msgid "Extensions…"
 msgstr "Estensioni…"
 
+#, fuzzy
 msgid ""
 "Click a file to preview; double-click (or “Keep this file”) to mark it as"
 " the one to keep; space bar or right-click to skip a group."
 msgstr ""
 "Clic su un file per l'anteprima; doppio clic (o \"Mantieni questo file\")"
-" per contrassegnarlo come quello da tenere; barra spaziatrice o fai clic "
-"con il pulsante destro del mouse per saltare un gruppo."
+" per conservarlo o eliminarlo; barra spaziatrice o fai clic con il "
+"pulsante destro del mouse per saltare un gruppo."
 
 msgid "File"
 msgstr "File"
@@ -110,6 +111,14 @@ msgstr "Scegli una cartella e premi “Cerca duplicati”."
 
 msgid "DupeSweeper"
 msgstr "DupeSweeper"
+
+msgid ""
+"Click a file to preview; double-click (or “Keep this file”) to keep or "
+"unkeep it; space bar or right-click to skip a group."
+msgstr ""
+"Clic su un file per l'anteprima; doppio clic (o \"Mantieni questo file\")"
+" per conservarlo o eliminarlo; barra spaziatrice o fai clic con il "
+"pulsante destro del mouse per saltare un gruppo."
 
 #, python-brace-format
 msgid "{name} ({count}): {exts}"
@@ -471,6 +480,16 @@ msgstr "TIENI"
 
 msgid "MOVE"
 msgstr "SPOSTA"
+
+msgid "Each group must keep at least one file."
+msgstr "Ogni gruppo deve conservare almeno un file."
+
+msgid ""
+"At least one file of the group must be moved: skip the group to leave it "
+"untouched."
+msgstr ""
+"È necessario spostare almeno un file del gruppo: per lasciare il gruppo "
+"invariato, saltarlo."
 
 msgid "Include group"
 msgstr "Includi gruppo"

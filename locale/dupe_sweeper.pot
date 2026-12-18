@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-29 15:32+0100\n"
+"POT-Creation-Date: 2026-12-18 10:27+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -107,6 +107,11 @@ msgid "Choose a folder and click “Find duplicates”."
 msgstr ""
 
 msgid "DupeSweeper"
+msgstr ""
+
+msgid ""
+"Click a file to preview; double-click (or “Keep this file”) to keep or "
+"unkeep it; space bar or right-click to skip a group."
 msgstr ""
 
 msgid "{name} ({count}): {exts}"
@@ -263,9 +268,6 @@ msgid ""
 "{err}"
 msgstr ""
 
-msgid "Dedupe - duplicate files"
-msgstr ""
-
 msgid ""
 "Unable to open folder:\n"
 "{err}"
@@ -400,6 +402,14 @@ msgid "KEEP"
 msgstr ""
 
 msgid "MOVE"
+msgstr ""
+
+msgid "Each group must keep at least one file."
+msgstr ""
+
+msgid ""
+"At least one file of the group must be moved: skip the group to leave it "
+"untouched."
 msgstr ""
 
 msgid "Include group"
