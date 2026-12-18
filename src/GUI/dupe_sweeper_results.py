@@ -234,9 +234,9 @@ class ResultsMixin:
                 return
             g["keeps"].discard(path)
         else:
-            # keeping every file would leave nothing to move
+            # keeping every file would leave nothing to move: this file becomes the only one kept
             if len(g["keeps"]) + 1 >= len(g["paths"]):
-                self.status_var.set(_("At least one file of the group must be moved: skip the group to leave it untouched."))
+                self._set_keep(n, i)
                 return
             g["keeps"].add(path)
 
