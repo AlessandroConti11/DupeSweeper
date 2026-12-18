@@ -9,6 +9,26 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 
+## [1.1.0] - 2026-12-18
+
+### Added
+
+- Possibility to keep more than one file in each group of duplicates. In the GUI,
+  double-clicking a file (or using the preview button) keeps or unkeeps it; in the
+  CLI, the choice accepts several files, e.g. `1,3` or `1-2`. All the kept files
+  are copied to the destination folder when the copy option is active.
+
+### Changed
+
+- A group must keep at least one file and move at least one file: keeping every
+  file of a group is refused, use "skip" to leave it untouched.
+- The summary in the GUI and in the CLI counts the files that will actually be
+  moved, according to the files kept in each group.
+- `apply_plan` in the core now takes `(files to keep, duplicates)` tuples instead
+  of `(file to keep, duplicates)`.
+- Updated hint and button text in the GUI, and the Italian translation.
+
+
 ## [1.0.0] - 2026-11-29
 
 First public release.
@@ -38,4 +58,5 @@ First public release.
 
 
 [Unreleased]: https://github.com/AlessandroConti11/DupeSweeper/compare/v1.0.0...HEAD
+[1.1.0]: https://github.com/AlessandroConti11/DupeSweeper/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/AlessandroConti11/DupeSweeper/releases/tag/v1.0.0

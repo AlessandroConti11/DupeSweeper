@@ -1,7 +1,7 @@
 ; The name of the application, shown in the wizard, the menus and the uninstaller.
 #define AppName "DupeSweeper"
 ; The version of the application, also used in the name of the setup file.
-#define AppVersion "1.0.0"
+#define AppVersion "1.1.0"
 ; The name of the executable produced by PyInstaller.
 #define AppExe "DupeSweeper.exe"
 

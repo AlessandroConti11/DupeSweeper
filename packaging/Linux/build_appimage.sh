@@ -8,7 +8,7 @@ cd "$(dirname "$0")"
 
 
 # The version of the package.
-VERSION=1.0.0
+VERSION=1.1.0
 # The folder the AppImage is created from.
 APPDIR=DupeSweeper.AppDir
 # The tool that creates the AppImage, expected in this folder.
