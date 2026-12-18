@@ -23,6 +23,7 @@ from dupe_sweeper_settings_dialog import SettingsDialog
 from dupe_sweeper_preview_panel import PreviewPanelMixin
 from dupe_sweeper_appearance import AppearanceMixin
 from dupe_sweeper_results import ResultsMixin
+from dupe_sweeper_undo import undo_last, undo_preview
 
 
 class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
@@ -153,6 +154,8 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         self.btn_browse.pack(side="left")
         self.btn_scan = ttk.Button(top, text=_("Find duplicates"), command=self.start_scan)
         self.btn_scan.pack(side="left", padx=(8, 0))
+        self.btn_undo = ttk.Button(top, text=_("Undo last operation"), command=self.undo)
+        self.btn_undo.pack(side="left", padx=(8, 0))
         self.btn_settings = ttk.Button(top, text=_("Settings…"), command=self.open_settings)
         self.btn_settings.pack(side="left", padx=(8, 0))
 
@@ -420,6 +423,7 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         # enable the inputs only when idle
         self.btn_browse.configure(state="normal" if idle else "disabled")
         self.btn_scan.configure(state="normal" if idle else "disabled")
+        self.btn_undo.configure(state="normal" if idle else "disabled")
         self.btn_settings.configure(state="normal" if idle else "disabled")
         self.entry.configure(state="normal" if idle else "disabled")
         self.filter_combo.configure(state="readonly" if idle else "disabled")
@@ -582,6 +586,63 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
             ),
         )
 
+    def undo(self) -> None:
+        """
+        Function that undoes the last operation done in the chosen folder, after the confirmation of the user, in a
+        worker thread.
+
+        The duplicates are moved back to their original place; the copies of the kept files are left in the
+        destination folder.
+        """
+
+
+        # The folder entered by the user.
+        folder = Path(self.folder_var.get().strip()).expanduser()
+
+        # the folder must exist
+        if not folder.is_dir():
+            messagebox.showerror(_("DupeSweeper - duplicate files"), _("Please select a valid folder."))
+            return
+        self.root_dir = folder.resolve()
+        # The name of the destination folder.
+        dest_name = self.settings.get("ignore_dir_name", core.IGNORE_DIR_NAME)
+        # What the undo would do, or None if there is nothing to undo.
+        preview = undo_preview(self.root_dir, dest_name)
+
+        if preview is None:
+            messagebox.showinfo(_("DupeSweeper - duplicate files"), _("There is nothing to undo in this folder."))
+            return
+        if preview.restorable == 0:
+            messagebox.showinfo(
+                _("DupeSweeper - duplicate files"),
+                _("The files of the last operation cannot be restored (they are no longer in the destination folder, or their original place is occupied)."),
+            )
+            return
+
+        # The number of files that cannot be restored.
+        n_skip = preview.missing + preview.blocked
+        # The confirmation message, with the right plural forms.
+        msg = ngettext("{n} file will be moved back to its original folder.\n", "{n} files will be moved back to their original folders.\n", preview.restorable).format(n=preview.restorable)
+        if n_skip:
+            msg += ngettext("{n} file cannot be restored and will be skipped.\n", "{n} files cannot be restored and will be skipped.\n", n_skip).format(n=n_skip)
+        msg += _("\nProceed?")
+
+        # ask for the confirmation
+        if not messagebox.askyesno(_("DupeSweeper - duplicate files"), msg):
+            return
+        self.status_var.set(_("Restoring files…"))
+
+        # run the undo in the worker thread
+        self._start_worker(
+            "undo",
+            lambda: undo_last(
+                self.root_dir,
+                progress=self._progress_cb,
+                cancel=self.cancel_flag.is_set,
+                ignore_dir_name=dest_name,
+            ),
+        )
+
     def cancel(self) -> None:
         """
         Function that asks the running operation to stop.
@@ -685,6 +746,7 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
                 self.progress.configure(maximum=max(total, 1), value=done)
                 # The text that describes the stage.
                 label = _("Computing hashes") if stage == "hash" else _("Moving")
+                # label = {"hash": _("Computing hashes"), "undo": _("Restoring")}.get(stage, _("Moving")) TODO
                 self.status_var.set(f"{label}… {done}/{total}")
             return
 
@@ -714,6 +776,30 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
                 )
             else:
                 messagebox.showinfo(_("DupeSweeper - duplicate files"), msg)
+        elif kind == "undo":
+            # The number of files restored, of files skipped and the notes, in this order.
+            restored, skipped, notes = data
+            # the files are back in place: the list of the groups is not valid anymore
+            self._clear_results()
+            # The summary message, with the right plural forms.
+            msg = ngettext("Done: {n} file restored.", "Done: {n} files restored.", restored).format(n=restored)
+            if skipped:
+                msg += " " + ngettext("{n} file skipped.", "{n} files skipped.", skipped).format(n=skipped)
+            self.status_var.set(msg)
+            # show the first 15 notes, if any
+            if notes:
+                messagebox.showwarning(
+                    _("DupeSweeper - duplicate files"),
+                    msg
+                    + _("\n\nDetails:\n")
+                    + "\n".join(notes[:15])
+                    + ("\n…" if len(notes) > 15 else ""),
+                )
+            else:
+                messagebox.showinfo(
+                    _("DupeSweeper - duplicate files"),
+                    msg + "\n" + _("Run a new search to see the current duplicates."),
+                )
         elif kind == "cancelled":
             self._clear_results()
             self.status_var.set(_("Operation cancelled."))

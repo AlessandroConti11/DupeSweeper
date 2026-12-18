@@ -437,10 +437,11 @@ class AppearanceMixin:
         self.lbl_folder.configure(text=_("Folder:"))
         self.btn_browse.configure(text=_("Browse…"))
         self.btn_scan.configure(text=_("Find duplicates"))
+        self.btn_undo.configure(text=_("Undo last operation"))
         self.btn_settings.configure(text=_("Settings…"))
         self.lbl_file_types.configure(text=_("File types:"))
         self.btn_custom_filter.configure(text=_("Extensions…"))
-        self.lbl_hint.configure(text=_("Click a file to preview; double-click (or “Keep this file”) to mark it as the one to keep; space bar or right-click to skip a group."))
+        self.lbl_hint.configure(text=_("Click a file to preview; double-click (or “Keep this file”) to mark it as the one to keep; space bar or right-click to skip a group.")) #TODO _build_ui
 
         # headings of the tree
         self.tree.heading("#0", text=_("File"))
@@ -450,7 +451,7 @@ class AppearanceMixin:
 
         # texts of the preview panel
         self.pv_box_frame.configure(text=_("Preview"))
-        self.btn_keep.configure(text=_("Keep this file"))
+        self.btn_keep.configure(text=_("Keep this file")) #TODO _build_preview
         self.btn_open.configure(text=_("Open"))
         self.btn_folder.configure(text=_("Show in folder"))
 
