@@ -6,6 +6,8 @@ from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path 
 
+from dupe_sweeper_journal import JournalWriter
+
 
 # The default name of the folder where the duplicates are moved.
 IGNORE_DIR_NAME = ".ignore"
@@ -585,17 +587,17 @@ def apply_plan(
     Function that applies the plan of duplicates, moving them into the destination folder.
 
     The duplicates are moved into <root>/<ignore_dir_name>; if copy_keep is True the files to keep are copied there too.
-    The errors do not stop the operation: they are collected and returned.
+    Every operation is written in a journal inside the destination folder, so the last run can be undone (see
+    dupe_sweeper_undo). The errors do not stop the operation: they are collected and returned.
 
     @note The progress callback is called as progress("apply", operations_done, total_operations).
 
     @warning The function raises Cancelled as soon as the cancel callback returns True.
 
-    @warning A file must not appear both among the files to keep and among the duplicates of the same group.
-
     :param root: the root folder that contains the destination folder.
-    :param plan: the list of tuples ([keeps], [duplicates]), where the first element is the list of the files to keep (at least one) and the second the list of the files to move.
-    :param copy_keep: True to copy the file to keep into the destination folder too, False otherwise.
+    :param plan: the list of tuples ([keeps], [duplicates]), where the first element is the list of the files to keep
+        and the second the list of the files to move.
+    :param copy_keep: True to copy the files to keep into the destination folder too, False otherwise.
     :param progress: the callback called with (phase, done, total) to report the progress, or None.
     :param cancel: the callable that returns True when the operation has to be cancelled, or None.
     :param ignore_dir_name: the name of the destination folder.
@@ -613,44 +615,59 @@ def apply_plan(
     done = moved = copied = 0
     # The messages of the errors that occurred.
     errors = []
+    # The journal where every operation is recorded, so that the run can be undone.
+    journal = JournalWriter.new_run(ignore_dir, Path(root))
 
     # create the destination folder only if there is something to process
     if plan:
         ignore_dir.mkdir(exist_ok=True)
 
-    # process each group (keeps are the files to keep, dups the duplicates to move)
-    for keeps, dups in plan:
-        # abort if the user cancelled the operation
-        _check(cancel)
+    try:
+        # process each group (keeps are the files to keep, dups the duplicates to move)
+        for keeps, dups in plan:
+            # abort if the user cancelled the operation
+            _check(cancel)
 
-        # copy the files to keep into the destination folder if requested
-        if copy_keep:
-            # copy each file to keep (keep is the file being copied)
-            for keep in keeps:
+            # copy the files to keep into the destination folder if requested
+            if copy_keep:
+                # copy each file to keep (keep is the file being copied)
+                for keep in keeps:
+                    # abort if the user cancelled the operation
+                    _check(cancel)
+                    try:
+                        # The path of the copy, which does not overwrite any file.
+                        dest = unique_destination(ignore_dir, keep.name)
+                        shutil.copy2(keep, dest)
+                        copied += 1
+                        journal.record("copy", keep, dest)
+                    except OSError as e:
+                        # record the failed copy (e is the error raised)
+                        errors.append(f"Copy of {keep}: {e}")
+                    done += 1
+                    if progress:
+                        progress("apply", done, total)
+
+            # move each duplicate into the destination folder (d is the duplicate being moved)
+            for d in dups:
                 # abort if the user cancelled the operation
                 _check(cancel)
                 try:
-                    shutil.copy2(keep, unique_destination(ignore_dir, keep.name))
-                    copied += 1
+                    # The path of the moved file, which does not overwrite any file.
+                    dest = unique_destination(ignore_dir, d.name)
+                    shutil.move(str(d), str(dest))
+                    moved += 1
+                    journal.record("move", d, dest)
                 except OSError as e:
-                    # record the failed copy (e is the error raised)
-                    errors.append(f"Copy of {keep}: {e}")
+                    # record the failed move (e is the error raised)
+                    errors.append(f"Moving of {d}: {e}")
                 done += 1
                 if progress:
                     progress("apply", done, total)
+    finally:
+        journal.close()
 
-        # move each duplicate into the destination folder (d is the duplicate being moved)
-        for d in dups:
-            # abort if the user cancelled the operation
-            _check(cancel)
-            try:
-                shutil.move(str(d), str(unique_destination(ignore_dir, d.name)))
-                moved += 1
-            except OSError as e:
-                # record the failed move (e is the error raised)
-                errors.append(f"Moving of {d}: {e}")
-            done += 1
-            if progress:
-                progress("apply", done, total)
+    # report a problem with the journal: the run is still done, but it cannot be fully undone
+    if journal.error:
+        errors.append(f"{journal.error} (undo may be incomplete)")
 
     return moved, copied, errors
