@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  Dedupe\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-18 10:27+0100\n"
+"POT-Creation-Date: 2026-12-18 12:33+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: it\n"
@@ -52,6 +52,9 @@ msgstr "Sfoglia…"
 
 msgid "Find duplicates"
 msgstr "Cerca duplicati"
+
+msgid "Undo last operation"
+msgstr "Annulla l'ultima operazione"
 
 msgid "Settings…"
 msgstr "Impostazioni…"
@@ -180,6 +183,30 @@ msgstr ""
 msgid "Moving files…"
 msgstr "Spostamento in corso…"
 
+msgid "There is nothing to undo in this folder."
+msgstr "In questa cartella non c'è nulla da annullare."
+
+msgid ""
+"The files of the last operation cannot be restored (they are no longer in"
+" the destination folder, or their original place is occupied)."
+msgstr ""
+"I  file dell'ultima operazione non possono essere ripristinati (non sono "
+"più nella cartella di destinazione, oppure il loro posto originale è "
+"occupato)."
+
+msgid "{n} file will be moved back to its original folder.\n"
+msgid_plural "{n} files will be moved back to their original folders.\n"
+msgstr[0] "{n} file verrà riportato nella sua cartella originale.\n"
+msgstr[1] "{n} file verranno riportati nelle loro cartelle originali.\n"
+
+msgid "{n} file cannot be restored and will be skipped.\n"
+msgid_plural "{n} files cannot be restored and will be skipped.\n"
+msgstr[0] "{n} file non può essere ripristinato e verrà saltato.\n"
+msgstr[1] "{n} file non possono essere ripristinati e verranno saltati.\n"
+
+msgid "Restoring files…"
+msgstr "Ripristino in corso…"
+
 msgid "Cancelling…"
 msgstr "Annullamento in corso…"
 
@@ -207,6 +234,28 @@ msgstr ""
 "\n"
 "\n"
 "Errori:\n"
+
+msgid "Done: {n} file restored."
+msgid_plural "Done: {n} files restored."
+msgstr[0] "Fatto: {n} file ripristinato."
+msgstr[1] "Fatto: {n} file ripristinati."
+
+msgid "{n} file skipped."
+msgid_plural "{n} files skipped."
+msgstr[0] "{n} file saltato."
+msgstr[1] "{n} file saltati."
+
+msgid ""
+"\n"
+"\n"
+"Details:\n"
+msgstr ""
+"\n"
+"\n"
+"Dettagli:\n"
+
+msgid "Run a new search to see the current duplicates."
+msgstr "Avvia una nuova ricerca per vedere i duplicati attuali."
 
 msgid "Operation cancelled."
 msgstr "Operazione annullata."

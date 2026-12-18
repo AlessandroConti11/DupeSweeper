@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-18 10:27+0100\n"
+"POT-Creation-Date: 2026-12-18 12:33+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -54,6 +54,9 @@ msgid "Browse…"
 msgstr ""
 
 msgid "Find duplicates"
+msgstr ""
+
+msgid "Undo last operation"
 msgstr ""
 
 msgid "Settings…"
@@ -162,6 +165,27 @@ msgstr ""
 msgid "Moving files…"
 msgstr ""
 
+msgid "There is nothing to undo in this folder."
+msgstr ""
+
+msgid ""
+"The files of the last operation cannot be restored (they are no longer in"
+" the destination folder, or their original place is occupied)."
+msgstr ""
+
+msgid "{n} file will be moved back to its original folder.\n"
+msgid_plural "{n} files will be moved back to their original folders.\n"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "{n} file cannot be restored and will be skipped.\n"
+msgid_plural "{n} files cannot be restored and will be skipped.\n"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Restoring files…"
+msgstr ""
+
 msgid "Cancelling…"
 msgstr ""
 
@@ -183,6 +207,25 @@ msgid ""
 "\n"
 "\n"
 "Errors:\n"
+msgstr ""
+
+msgid "Done: {n} file restored."
+msgid_plural "Done: {n} files restored."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "{n} file skipped."
+msgid_plural "{n} files skipped."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid ""
+"\n"
+"\n"
+"Details:\n"
+msgstr ""
+
+msgid "Run a new search to see the current duplicates."
 msgstr ""
 
 msgid "Operation cancelled."
