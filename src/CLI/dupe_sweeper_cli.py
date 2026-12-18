@@ -8,6 +8,7 @@ if str(ROOT_DIR) not in sys.path:
   sys.path.insert(0, str(ROOT_DIR))
 
 import dupe_sweeper_core as core
+import dupe_sweeper_undo as undo
 from dupe_sweeper_constants import FILTER_PRESETS
 from dupe_sweeper_utils import fmt_size, file_size
 
@@ -32,6 +33,8 @@ def progress(stage: str, done: int, total: int) -> None:
         message = f"Calculating hashes: {done}/{total}"
     elif stage == "apply":
         message = f"Applying plan: {done}/{total}"
+    elif stage == "undo":
+        message = f"Restoring files: {done}/{total}"
     else:
         return
 
@@ -236,6 +239,69 @@ def confirm_apply() -> bool:
     return answer in {"y", "yes"}
 
 
+def run_undo(root: Path, dry_run: bool, yes: bool) -> int:
+    """
+    Function that undoes the last operation done in the folder, moving the duplicates back to their original place.
+
+    A summary is shown first; with dry_run nothing is changed. The copies of the kept files are left in the destination
+    folder.
+
+    :param root: the starting folder, which contains the destination folder.
+    :param dry_run: True to show the summary without modifying files.
+    :param yes: True to restore the files without asking for the confirmation.
+    :return: the exit code: 0 on success or when there is nothing to do, 1 if some files were skipped.
+    """
+
+
+    # What the undo would do, or None if there is nothing to undo.
+    preview = undo.undo_preview(root)
+
+    if preview is None:
+        print("\nNothing to undo.")
+        return 0
+
+    # show the summary of the undo
+    print("\n" + "=" * 65)
+    print(" UNDO LAST OPERATION")
+    print("=" * 65)
+    print(f"Operation:                {preview.run_id}")
+    print(f"Files to restore:         {preview.restorable}")
+    if preview.missing:
+        print(f"Not in destination:       {preview.missing}")
+    if preview.blocked:
+        print(f"Original place occupied:  {preview.blocked}")
+    if preview.kept_copies:
+        print(f"Copies left in place:     {preview.kept_copies}")
+
+    if preview.restorable == 0:
+        print("\nNothing can be restored.")
+        return 0
+    if dry_run:
+        print("\n[dry-run] No changes made.")
+        return 0
+    if not yes and not confirm_apply():
+        print("\nOperation cancelled by user.")
+        return 0
+
+    print("\nRestoring files...\n")
+    # The number of files restored, of files skipped and the notes, in this order.
+    restored, skipped, notes = undo.undo_last(root, progress=progress)
+
+    print("\n\n" + "=" * 65)
+    print(" UNDO COMPLETED")
+    print("=" * 65)
+    print(f"Files restored:           {restored}")
+    print(f"Files skipped:            {skipped}")
+
+    # show the details of the notes, if any
+    if notes:
+        print("\nDetails:")
+        for note in notes:
+            print(f"  [NOTE] {note}")
+
+    return 1 if skipped else 0
+
+
 def parse_extensions(ext_arg: str) -> set[str]:
     """
     Function that converts a comma-separated string of extensions into a normalized set.
@@ -334,6 +400,12 @@ def main() -> int:
         help="Apply only to these groups (e.g. 1,3,5-7), numbered as shown by "
              "--dry-run; all the others are skipped",
     )
+    parser.add_argument(
+        "--undo",
+        action="store_true",
+        help="Undo the last operation: move the duplicates back to their original place "
+             "(can be used with --dry-run and --yes)",
+    )
 
     # The parsed command line options.
     args = parser.parse_args()
@@ -343,6 +415,17 @@ def main() -> int:
     # the starting folder must exist
     if not root.is_dir():
         parser.error(f"'{root}' is not a valid directory.")
+
+    # undo the last operation instead of searching
+    if args.undo:
+        try:
+            return run_undo(root, args.dry_run, args.yes)
+        except core.Cancelled:
+            print("\nOperation cancelled.")
+            return 130
+        except KeyboardInterrupt:
+            print("\n\nOperation interrupted by user.")
+            return 130
 
     # The set of extensions to search, or None for all the files.
     extensions = None
