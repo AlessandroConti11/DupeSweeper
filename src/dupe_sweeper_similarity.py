@@ -7,9 +7,13 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from dupe_sweeper_constants import IMAGE_EXTS
 from dupe_sweeper_core import _check
+
+if TYPE_CHECKING:
+    from dupe_sweeper_cache import FingerprintCache
 
 # Pillow is optional for the program: without it the search of the similar images is not available.
 try:
@@ -32,6 +36,9 @@ if HAVE_PIL:
         pass
 
 
+# The version of the way the fingerprint is computed: it must be increased whenever the fingerprints change, so that the
+# ones saved in the cache by an older version are discarded.
+FINGERPRINT_VERSION = 1
 # The side of the grid of the difference hash: the hash has HASH_GRID * HASH_GRID bits.
 HASH_GRID = 16
 # The number of bits of each hash (the distance between two hashes goes from 0 to HASH_BITS).
@@ -379,20 +386,28 @@ def compute_fingerprints(
     progress: Callable[[str, int, int], None] | None = None,
     cancel: Callable[[], bool] | None = None,
     workers: int = DEFAULT_WORKERS,
+    cache: "FingerprintCache | None" = None,
 ) -> tuple[dict[Path, Fingerprint], dict[str, int]]:
     """
     Function that computes the fingerprints of many images, a few at a time in several threads.
 
-    The decoders of Pillow release the interpreter lock, so the threads work in parallel on the slow formats.
+    The decoders of Pillow release the interpreter lock, so the threads work in parallel on the slow formats. With a
+    cache, the images that were not modified since the last time (same size and modification time) are not decoded
+    again, and the new results are saved in it, also the ones of the images that cannot be compared.
 
-    @note The progress callback is called as progress("fingerprint", images_done, total_images).
+    @note The progress callback is called as progress("fingerprint", images_done, total_images), at most about 500 times
+    even for a huge number of images.
 
-    @warning The function raises Cancelled as soon as the cancel callback returns True.
+    @warning The function raises Cancelled as soon as the cancel callback returns True; what was computed up to that
+    moment is saved in the cache anyway.
+
+    @warning The cache is used only by the calling thread, while the images are decoded by the threads of the function.
 
     :param paths: the paths of the images.
     :param progress: the callback called with (phase, done, total) to report the progress, or None.
     :param cancel: the callable that returns True when the operation has to be cancelled, or None.
     :param workers: the number of threads that decode the images at the same time.
+    :param cache: the cache of the fingerprints, or None to compute them all.
     :return: the tuple (fingerprints by path, number of images not compared by reason).
     """
 
@@ -401,41 +416,81 @@ def compute_fingerprints(
     result = {}
     # The number of images that were not compared, by reason.
     skipped = {REASON_SMALL: 0, REASON_FLAT: 0, REASON_UNREADABLE: 0}
-    # The total number of images and the number already processed.
+    # The total number of images, the number already processed and how many images pass between two reports.
     total, done = len(paths), 0
-    # The paths still to submit, and the tasks running.
+    step = max(1, total // 500)
+    # The paths still to submit, and the tasks running with the (path, size, modification time) of their image.
     queue = iter(paths)
-    pending = set()
+    pending = {}
+
+    def finish(path: Path, fp: Fingerprint | None, reason: str | None) -> None:
+        """
+        Function that records the outcome of an image and reports the progress.
+
+        :param path: the path of the image.
+        :param fp: the fingerprint of the image, or None if it cannot be compared.
+        :param reason: the reason why the image cannot be compared, None if it has a fingerprint.
+        """
+
+
+        nonlocal done
+
+        if fp is not None:
+            result[path] = fp
+        else:
+            skipped[reason] += 1
+        done += 1
+        if progress and (done == total or done % step == 0):
+            progress("fingerprint", done, total)
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         try:
             while True:
-                # keep a few tasks queued, so the threads never wait (path is the image being submitted)
+                # keep a few tasks queued, so the threads never wait (path is the image being examined)
                 while len(pending) < workers * 2:
                     path = next(queue, None)
                     if path is None:
                         break
-                    pending.add(pool.submit(_safe_fingerprint, path))
+                    # abort if the user cancelled the operation
+                    _check(cancel)
+
+                    # The size and the modification time of the file, which tell whether it changed (only needed by the cache).
+                    size = mtime = None
+                    if cache is not None:
+                        try:
+                            st = path.stat()
+                        except OSError:
+                            finish(path, None, REASON_UNREADABLE)
+                            continue
+                        size, mtime = st.st_size, st.st_mtime_ns
+                        # use the result saved in the cache, if there is one (a Fingerprint, or the reason of a rejection)
+                        hit = cache.lookup(path, size, mtime)
+                        if isinstance(hit, Fingerprint):
+                            finish(path, hit, None)
+                            continue
+                        if hit is not None:
+                            finish(path, None, hit)
+                            continue
+                    pending[pool.submit(_safe_fingerprint, path)] = (path, size, mtime)
                 if not pending:
                     break
 
                 # wait for at least one task and collect the finished ones
-                finished, pending = wait(pending, return_when=FIRST_COMPLETED)
+                finished, __ = wait(set(pending), return_when=FIRST_COMPLETED)
                 for task in finished:
-                    path, fp, reason = task.result()
-                    if fp is not None:
-                        result[path] = fp
-                    else:
-                        skipped[reason] += 1
-                    done += 1
-                    if progress:
-                        progress("fingerprint", done, total)
+                    path, size, mtime = pending.pop(task)
+                    __, fp, reason = task.result()
+                    if cache is not None:
+                        cache.store(path, size, mtime, fp if fp is not None else reason)
+                    finish(path, fp, reason)
                 # abort if the user cancelled the operation
                 _check(cancel)
         finally:
-            # do not start the tasks still waiting if the operation ended early
+            # do not start the tasks still waiting if the operation ended early, and keep what was computed
             for task in pending:
                 task.cancel()
+            if cache is not None:
+                cache.flush()
 
     return result, skipped
 
