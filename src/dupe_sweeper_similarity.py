@@ -3,14 +3,14 @@ import calendar
 import datetime
 import math
 import os
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dupe_sweeper_constants import IMAGE_EXTS
-from dupe_sweeper_core import _check
+from dupe_sweeper_core import IGNORE_DIR_NAME, _check, _list_files, _normalize_extensions, _prepare_exclusions, sanitize_ignore_dir_name, sort_key
 from dupe_sweeper_criteria import DEFAULT_CRITERIA, FileInfo, best_first, file_info
 
 if TYPE_CHECKING:
@@ -765,3 +765,178 @@ def group_with_criteria(
         _rebase(g, fps, [i.path for i in best_first([infos[p] for p in g.paths], criteria)], threshold, allow_rotation)
         for g in groups
     ]
+
+
+@dataclass
+class SimilarResult:
+    """
+    Class that holds the outcome of a search of similar images: the groups, and what is needed to make them again with
+    another threshold or other criteria without reading any file.
+    """
+
+
+    # The root folder of the search.
+    root: Path
+    # The number of image files found in the folder (those that can be compared and those that cannot).
+    found: int
+    # The fingerprints of the images that can be compared, by path.
+    fingerprints: dict[Path, Fingerprint]
+    # The data used to choose the file to keep, by path.
+    infos: dict[Path, FileInfo]
+    # The number of images that were not compared, by reason.
+    skipped: dict[str, int]
+    # The groups of similar images, each one with the image to keep first.
+    groups: list[SimilarGroup]
+
+    def regroup(
+        self,
+        threshold: int,
+        criteria: list[str] | None = None,
+        allow_rotation: bool = True,
+        progress: Callable[[str, int, int], None] | None = None,
+        cancel: Callable[[], bool] | None = None,
+    ) -> list[SimilarGroup]:
+        """
+        Function that makes the groups again with another threshold or other criteria, without reading any file.
+
+        The groups of the result are replaced by the new ones.
+
+        @warning The function raises Cancelled as soon as the cancel callback returns True; the groups are not changed then.
+
+        :param threshold: the maximum distance in bits, out of HASH_BITS.
+        :param criteria: the names of the criteria from the most to the least important, or None for the default ones.
+        :param allow_rotation: True to find also the images turned by 90 degrees.
+        :param progress: the callback called with (phase, done, total) to report the progress, or None.
+        :param cancel: the callable that returns True when the operation has to be cancelled, or None.
+        :return: the new groups.
+        """
+
+
+        self.groups = group_with_criteria(
+            self.fingerprints, self.infos, threshold, criteria, allow_rotation, progress, cancel
+        )
+
+        return self.groups
+
+
+def find_similar_images(
+    root: Path | str,
+    threshold: int,
+    criteria: list[str] | None = None,
+    allow_rotation: bool = True,
+    progress: Callable[[str, int, int], None] | None = None,
+    cancel: Callable[[], bool] | None = None,
+    extensions: Iterable[str] | None = None,
+    excluded_folders: Iterable[str] | None = None,
+    ignore_hidden: bool = False,
+    ignore_dir_name: str = IGNORE_DIR_NAME,
+    cache_file: Path | str | None = None,
+    workers: int = DEFAULT_WORKERS,
+) -> SimilarResult:
+    """
+    Function that searches the similar images under a root folder.
+
+    It lists the images (with the same filters of the search of the identical files, the destination folder being left
+    out), computes their fingerprints, reusing those saved in the cache, and groups the similar ones, each group with
+    the image to keep first. The result keeps the fingerprints, so the groups can be made again with another threshold
+    without reading the files (see SimilarResult.regroup).
+
+    @note The progress callback is called as progress("scan", files_seen, 0), then progress("fingerprint", done, total),
+    then progress("group", done, total).
+
+    @warning The function raises Cancelled as soon as the cancel callback returns True; what was computed is saved in the
+    cache anyway. It raises RuntimeError if Pillow is not installed.
+
+    :param root: the root folder where to search.
+    :param threshold: the maximum distance in bits, out of HASH_BITS.
+    :param criteria: the names of the criteria from the most to the least important, or None for the default ones.
+    :param allow_rotation: True to find also the images turned by 90 degrees.
+    :param progress: the callback called with (phase, done, total) to report the progress, or None.
+    :param cancel: the callable that returns True when the operation has to be cancelled, or None.
+    :param extensions: the extensions to search among those of the images, or None for all the images.
+    :param excluded_folders: the collection of folder names or paths to exclude, or None.
+    :param ignore_hidden: True to skip the hidden and system files and folders, False to include them.
+    :param ignore_dir_name: the name of the destination folder, which is excluded from the search.
+    :param cache_file: the path of the file of the cache of the fingerprints, or None to work without it.
+    :param workers: the number of threads that decode the images at the same time.
+    :return: the groups, with the data to make them again.
+    """
+
+
+    if not HAVE_PIL:
+        raise RuntimeError("Pillow is required to compare the images")
+
+    # The absolute path of the root folder, and of the destination folder, which is never scanned.
+    root = Path(root).resolve()
+    ignore_dir = (root / sanitize_ignore_dir_name(ignore_dir_name)).resolve()
+    # The extensions of the images to search: all of them, or only those among them chosen by the caller.
+    allowed = image_extensions()
+    if extensions is not None:
+        allowed &= _normalize_extensions(extensions)
+    # The names and the absolute paths of the excluded folders, in this order.
+    excluded_names, excluded_paths = _prepare_exclusions(root, excluded_folders)
+    excluded_paths.add(ignore_dir)
+
+    # The files found, grouped by size by the listing (the size is not used here, the images are all candidates).
+    by_size = _list_files(root, progress, cancel, allowed, excluded_names, excluded_paths, ignore_hidden)
+    # The paths of the images, in a fixed order.
+    paths = sorted((p for same_size in by_size.values() for p in same_size), key=sort_key)
+
+    # The cache is imported here because it needs this module (a circular import otherwise).
+    cache = None
+    if cache_file is not None:
+        from dupe_sweeper_cache import FingerprintCache
+
+        cache = FingerprintCache(cache_file)
+    try:
+        fps, skipped = compute_fingerprints(paths, progress, cancel, workers, cache)
+        # forget the images that no longer exist in this folder (not done if the search was cancelled)
+        if cache is not None:
+            cache.purge_missing(root)
+    finally:
+        if cache is not None:
+            cache.close()
+
+    # The data of the files, and the groups.
+    infos = build_infos(fps)
+    groups = group_with_criteria(fps, infos, threshold, criteria, allow_rotation, progress, cancel)
+
+    return SimilarResult(root, len(paths), fps, infos, skipped, groups)
+
+
+def carry_over_choices(previous: Sequence[dict], groups: Sequence[SimilarGroup]) -> tuple[list[dict], int]:
+    """
+    Function that builds the groups of the window from new groups of similar images, keeping the choices that the user
+    already made in the groups that did not change.
+
+    A group is the same as before if it has exactly the same images. Its choice (the images to keep, or the group skipped)
+    is kept only if the user changed it: a group left as proposed takes the new proposal, so that a change of the
+    criteria is not ignored. The new or changed groups start with their first image to keep.
+
+    :param previous: the groups of the window before the change, as {"paths": [...], "keeps": {...}, "skip": bool}.
+    :param groups: the new groups of similar images.
+    :return: the tuple (groups of the window, as {"paths", "keeps", "skip", "distances"}; number of choices of the user
+        that were lost because their group is not the same anymore).
+    """
+
+
+    # The previous groups that the user changed, by the set of their images.
+    touched = {
+        frozenset(g["paths"]): g for g in previous
+        if g.get("skip") or set(g["keeps"]) != {g["paths"][0]}
+    }
+    # The groups of the window, and the sets of images whose choice was kept.
+    result = []
+    kept = set()
+
+    # build each group (group is the new group of similar images)
+    for group in groups:
+        key = frozenset(group.paths)
+        old = touched.get(key)
+        keeps, skip = {group.paths[0]}, False
+        if old is not None:
+            keeps, skip = set(old["keeps"]), bool(old.get("skip"))
+            kept.add(key)
+        result.append({"paths": list(group.paths), "keeps": keeps, "skip": skip, "distances": list(group.distances)})
+
+    return result, len(touched) - len(kept)
