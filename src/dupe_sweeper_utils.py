@@ -17,9 +17,6 @@ def fmt_size(n: int) -> str:
 
     # scale down through units until fitting below 1024 or reaching TB
     for unit in ("B", "KB", "MB", "GB", "TB"):
-        # The current size unit label being tested.
-        unit = unit
-
         # return formatted size once within threshold or at the largest unit
         if size < 1024 or unit == "TB":
             return f"{int(size)} {unit}" if unit == "B" else f"{size:.1f} {unit}"
