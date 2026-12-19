@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from dupe_sweeper_constants import IMAGE_EXTS
 from dupe_sweeper_core import _check
+from dupe_sweeper_criteria import DEFAULT_CRITERIA, FileInfo, best_first, file_info
 
 if TYPE_CHECKING:
     from dupe_sweeper_cache import FingerprintCache
@@ -665,3 +666,102 @@ def group_similar(
         progress("group", n, n)
 
     return groups
+
+
+def build_infos(fps: dict[Path, Fingerprint]) -> dict[Path, FileInfo]:
+    """
+    Function that collects, for each image, the data used to choose the file to keep: resolution, metadata and date of the
+    shot from the fingerprint, size and date from the file.
+
+    @note It reads only the status of the files, so it is fast; the result can be kept and used for any threshold.
+
+    :param fps: the fingerprints of the images, by path.
+    :return: the data of each image, by path.
+    """
+
+
+    return {path: file_info(path, fp) for path, fp in fps.items()}
+
+
+def _rebase(
+    group: SimilarGroup,
+    fps: dict[Path, Fingerprint],
+    ordered: list[Path],
+    threshold: int,
+    allow_rotation: bool,
+) -> SimilarGroup:
+    """
+    Function that puts the images of a group in another order: the first one becomes the reference and the distances
+    are measured from it.
+
+    @note Every pair of images of a group is within the threshold (this is what group_similar guarantees), so the
+    distance from the new reference is always known.
+
+    :param group: the group to reorder.
+    :param fps: the fingerprints of the images, by path.
+    :param ordered: the paths of the group in the new order.
+    :param threshold: the maximum distance in bits used to make the group.
+    :param allow_rotation: True if the images turned by 90 degrees were allowed.
+    :return: the group in the new order.
+    """
+
+
+    # nothing to do if the reference is the same
+    if ordered[0] == group.paths[0]:
+        return SimilarGroup(ordered, [dict(zip(group.paths, group.distances))[p] for p in ordered])
+
+    # The new reference.
+    ref = fps[ordered[0]]
+    # The distances from it (the threshold if, against the expectations, they are not known).
+    distances = [0]
+    for path in ordered[1:]:
+        d = distance(ref, fps[path], threshold, allow_rotation)
+        distances.append(threshold if d is None else d)
+
+    return SimilarGroup(ordered, distances)
+
+
+def group_with_criteria(
+    fps: dict[Path, Fingerprint],
+    infos: dict[Path, FileInfo],
+    threshold: int,
+    criteria: list[str] | None = None,
+    allow_rotation: bool = True,
+    progress: Callable[[str, int, int], None] | None = None,
+    cancel: Callable[[], bool] | None = None,
+) -> list[SimilarGroup]:
+    """
+    Function that groups the similar images and sorts each group so that the first image is the one to keep.
+
+    The images are examined from the best to the worst according to the criteria, so each group is built around the best
+    of its images. Then every group is sorted again by itself: the criterion of the size compares only files of the same
+    format, so it has to look at the formats of the group and not at those of all the images.
+
+    It reads no file: it works on the fingerprints and on the data collected by build_infos, so it can be called again
+    when the threshold or the criteria change.
+
+    @warning The function raises Cancelled as soon as the cancel callback returns True.
+
+    :param fps: the fingerprints of the images, by path.
+    :param infos: the data of the files, by path, as built by build_infos.
+    :param threshold: the maximum distance in bits, out of HASH_BITS.
+    :param criteria: the names of the criteria from the most to the least important, or None for the default ones.
+    :param allow_rotation: True to find also the images turned by 90 degrees.
+    :param progress: the callback called with (phase, done, total) to report the progress, or None.
+    :param cancel: the callable that returns True when the operation has to be cancelled, or None.
+    :return: the groups of at least two images, each one with the image to keep first.
+    """
+
+
+    # The criteria in use.
+    criteria = DEFAULT_CRITERIA if criteria is None else criteria
+    # The images from the best to the worst.
+    items = [(i.path, fps[i.path]) for i in best_first([infos[p] for p in fps], criteria)]
+    # The groups, each one built around the best of its images.
+    groups = group_similar(items, threshold, allow_rotation, progress=progress, cancel=cancel)
+
+    # sort again the images of each group (group is the group being examined)
+    return [
+        _rebase(g, fps, [i.path for i in best_first([infos[p] for p in g.paths], criteria)], threshold, allow_rotation)
+        for g in groups
+    ]
