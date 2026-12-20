@@ -9,6 +9,54 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 
+## [1.3.0] - 2026-12-20
+
+### Added
+
+- Search for similar images, in the GUI: choose "Similar images" in the new
+  "Search for" row to find pictures that look the same even if they are not
+  identical (resized, recompressed, saved in another format, slightly
+  brightened, turned by 90 degrees). All the image formats are supported (for
+  GIF and ICO only the first frame is compared) and the file types filter is
+  hidden, because every image format is searched.
+- Similarity threshold, in bits out of 256, with three presets ("Almost
+  identical", "Similar", "Wide") and a slider. Moving it makes the groups again
+  at once, without reading the files again, and the choices already made are
+  kept in the groups that did not change.
+- Every group of similar images is made of images that are close to its first
+  one and to all the others, so a chain of slightly different images does not
+  end up in a single group. The GUI shows the resolution of each image and its
+  distance from the first one.
+- Order of the criteria that choose the image to keep (resolution, metadata,
+  weight, oldest), in the new "Similar images" section of the Settings. The
+  weight is compared only between files of the same format.
+- Cache of the images already examined, in a single file next to the settings
+  file, so that a second search in the same folder is much faster. It is
+  updated when files change or disappear and it can be emptied from the
+  Settings.
+- Images that cannot be compared (too small, flat or unreadable) are counted
+  and reported in the status line.
+- The search of similar images needs the Pillow library; without it the mode is
+  disabled and the rest of the program works as before.
+
+### Changed
+
+- In a group of identical images the file proposed to keep is now the oldest
+  one (the shortest path decides between files with the same date), instead of
+  the one with the shortest path. The other groups are not changed.
+- The recoverable space shown in the summary is the sum of the sizes of the files
+  that will be moved, since in a group of similar images the files can have
+  different sizes.
+- The settings file has three new keys (`keep_criteria`, `similar_threshold`,
+  `last_search_mode`); an existing file is still valid and the missing keys take
+  their default value.
+
+### Known limitations
+
+- Cropped images are not recognized as similar.
+- The command line version does not search for similar images yet.
+
+
 ## [1.2.0] - 2026-12-18
 
 ### Added
@@ -76,6 +124,7 @@ First public release.
 
 
 [Unreleased]: https://github.com/AlessandroConti11/DupeSweeper/compare/v1.0.0...HEAD
+[1.3.0]: https://github.com/AlessandroConti11/DupeSweeper/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/AlessandroConti11/DupeSweeper/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/AlessandroConti11/DupeSweeper/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/AlessandroConti11/DupeSweeper/releases/tag/v1.0.0
