@@ -66,6 +66,8 @@ class SettingsDialog(tk.Toplevel):
         self.excluded_items = list(self.app.settings["excluded_folders"])
         # The criteria that choose the image to keep in the groups of similar images, from the most important.
         self.criteria_items = list(self.app.settings["keep_criteria"])
+        # The option to find also the mirrored images in the search of the similar images.
+        self.mirrored_var = tk.BooleanVar(value=self.app.settings["find_mirrored"])
         # The font scale shown in the dialog, as a percentage (applied live).
         self.font_pct = self.app.font_pct
         # The font scale to restore if the dialog is closed without saving.
@@ -355,10 +357,17 @@ class SettingsDialog(tk.Toplevel):
         ttk.Button(side, text=_("Down"), command=lambda: self._move_criterion(1)).pack(fill="x")
         self._fill_criteria(0)
 
+        # the option of the mirrored images
+        ttk.Checkbutton(
+            sec,
+            text=_("Also find mirrored images (slower)"),
+            variable=self.mirrored_var,
+        ).grid(row=2, column=0, columnspan=2, sticky="w", pady=(10, 0))
+
         # the cache of the images: its size and the button to empty it
         # The row that contains the size of the cache and the button.
         cache_row = ttk.Frame(sec)
-        cache_row.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        cache_row.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(10, 0))
         self.cache_label = ttk.Label(cache_row)
         self.cache_label.pack(side="left")
         ttk.Button(cache_row, text=_("Clear cache"), command=self._clear_cache).pack(side="right")
@@ -581,6 +590,7 @@ class SettingsDialog(tk.Toplevel):
         # restore the order of the criteria (the cache is not touched: it has its own button)
         self.criteria_items = list(DEFAULT_SETTINGS["keep_criteria"])
         self._fill_criteria(0)
+        self.mirrored_var.set(DEFAULT_SETTINGS["find_mirrored"])
 
 
     def _save(self) -> None:
@@ -614,6 +624,7 @@ class SettingsDialog(tk.Toplevel):
             "default_copy_keep": bool(self.default_copy_var.get()),
             "font_scale": self.font_pct,
             "keep_criteria": list(self.criteria_items),
+            "find_mirrored": bool(self.mirrored_var.get()),
         }
 
         # apply the settings and close the dialog

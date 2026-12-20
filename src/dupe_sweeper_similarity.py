@@ -7,10 +7,12 @@ from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from dupe_sweeper_constants import IMAGE_EXTS
-from dupe_sweeper_core import IGNORE_DIR_NAME, _check, _list_files, _normalize_extensions, _prepare_exclusions, sanitize_ignore_dir_name, sort_key
+from dupe_sweeper_core import (
+    IGNORE_DIR_NAME, _check, _list_files, _normalize_extensions, _prepare_exclusions, sanitize_ignore_dir_name, sort_key,
+)
 from dupe_sweeper_criteria import DEFAULT_CRITERIA, FileInfo, best_first, file_info
 
 if TYPE_CHECKING:
@@ -39,7 +41,16 @@ if HAVE_PIL:
 
 # The version of the way the fingerprint is computed: it must be increased whenever the fingerprints change, so that the
 # ones saved in the cache by an older version are discarded.
-FINGERPRINT_VERSION = 1
+FINGERPRINT_VERSION = 2
+# The positions, in the variants of a fingerprint, of the image turned by 90 and by 180 degrees. The one turned by 270
+# degrees is not stored: comparing the other image turned by 90 degrees gives the same result.
+VARIANT_ROTATE_90 = 0
+VARIANT_ROTATE_180 = 1
+# The positions of the mirrored variants: flipped left to right, top to bottom, and the two diagonal reflections. Each of
+# them is its own inverse, so one direction of comparison is enough.
+VARIANT_MIRRORS = (2, 3, 4, 5)
+# The number of variants stored for each image.
+VARIANT_COUNT = 6
 # The side of the grid of the difference hash: the hash has HASH_GRID * HASH_GRID bits.
 HASH_GRID = 16
 # The number of bits of each hash (the distance between two hashes goes from 0 to HASH_BITS).
@@ -93,14 +104,28 @@ class Unusable(Exception):
         self.reason = reason
 
 
+class Variant(NamedTuple):
+    """
+    Class that holds the hashes and the colors of an image after a rotation or a reflection.
+    """
+
+
+    # The horizontal and the vertical difference hash.
+    dh: int
+    dv: int
+    # The color signature.
+    color: bytes
+
+
 @dataclass(frozen=True, slots=True)
 class Fingerprint:
     """
     Class that describes an image with what is needed to compare it with the others, without reading it again.
 
     The size is the one of the image as it is shown, i.e. after the rotation given by the EXIF data. The hashes are two
-    difference hashes (horizontal and vertical) of HASH_BITS bits each, and a coarse color signature; the ones with the
-    suffix _r are those of the image rotated by 90 degrees, to find the pictures that were turned.
+    difference hashes (horizontal and vertical) of HASH_BITS bits each, and a coarse color signature. The same data are
+    kept for the image turned by 90 and by 180 degrees and for its four reflections (see the VARIANT_* constants), to find
+    the pictures that were turned or mirrored.
     """
 
 
@@ -110,16 +135,14 @@ class Fingerprint:
     # The horizontal and the vertical difference hash of the image.
     dh: int
     dv: int
-    # The horizontal and the vertical difference hash of the image rotated by 90 degrees.
-    dh_r: int
-    dv_r: int
-    # The color signature (the mean RGB of each cell of a COLOR_GRID x COLOR_GRID grid) of the image and of the rotated one.
+    # The color signature (the mean RGB of each cell of a COLOR_GRID x COLOR_GRID grid) of the image.
     color: bytes
-    color_r: bytes
     # True if the image has EXIF metadata.
     has_meta: bool
     # The moment the picture was taken, from the EXIF data, as seconds since the epoch (UTC), or None if it is not known.
     taken: float | None
+    # The data of the image turned and reflected, VARIANT_COUNT items in the order of the VARIANT_* constants.
+    variants: tuple[Variant, ...]
 
 
 @dataclass
@@ -301,12 +324,29 @@ def _color_signature(rgb: "Image.Image") -> bytes:
     return rgb.resize((COLOR_GRID, COLOR_GRID), Image.Resampling.BOX).tobytes()
 
 
+# The transformations of the working copy that give the variants of a fingerprint, in the order of the VARIANT_*
+# constants (only when Pillow is installed).
+_VARIANT_MOVES = (
+    (
+        Image.Transpose.ROTATE_90,
+        Image.Transpose.ROTATE_180,
+        Image.Transpose.FLIP_LEFT_RIGHT,
+        Image.Transpose.FLIP_TOP_BOTTOM,
+        Image.Transpose.TRANSPOSE,
+        Image.Transpose.TRANSVERSE,
+    )
+    if HAVE_PIL
+    else ()
+)
+
+
 def fingerprint_image(path: Path) -> Fingerprint:
     """
     Function that computes the fingerprint of an image file.
 
     The file is decoded once: the JPEG decoder is asked for a reduced version, which is faster, and the other formats
-    are decoded fully and reduced afterwards. The EXIF rotation is applied before the hashes are computed. Of the
+    are decoded fully and reduced afterwards. The EXIF rotation is applied before the hashes are computed, which are
+    computed also for the turned and mirrored image, from the same reduced copy. Of the
     animated or multi-image formats (GIF, ICO) only the first image is used.
 
     @warning Raises Unusable if the image is too small, almost of one flat color, or cannot be read, and RuntimeError if
@@ -339,27 +379,31 @@ def fingerprint_image(path: Path) -> Fingerprint:
                 pass
             if orientation != 1:
                 im = ImageOps.exif_transpose(im)
-            # The small RGB copy, its gray version and the gray version of the copy rotated by 90 degrees.
+            # The small RGB copy and its gray version.
             rgb = _working_rgb(im)
 
         gray = rgb.convert("L")
         if ImageStat.Stat(gray).stddev[0] < MIN_STDDEV:
             raise Unusable(REASON_FLAT)
-        # The image rotated by 90 degrees, to recognise the pictures that were turned.
-        rgb_r = rgb.transpose(Image.Transpose.ROTATE_90)
-        gray_r = gray.transpose(Image.Transpose.ROTATE_90)
+        # The data of the image turned and reflected, to recognise the pictures that were turned or mirrored.
+        variants = tuple(
+            Variant(
+                _dhash(gray.transpose(move), vertical=False),
+                _dhash(gray.transpose(move), vertical=True),
+                _color_signature(rgb.transpose(move)),
+            )
+            for move in _VARIANT_MOVES
+        )
 
         return Fingerprint(
             width=width,
             height=height,
             dh=_dhash(gray, vertical=False),
             dv=_dhash(gray, vertical=True),
-            dh_r=_dhash(gray_r, vertical=False),
-            dv_r=_dhash(gray_r, vertical=True),
             color=_color_signature(rgb),
-            color_r=_color_signature(rgb_r),
             has_meta=has_meta,
             taken=taken,
+            variants=variants,
         )
     except Unusable:
         raise
@@ -542,31 +586,52 @@ def _oriented_distance(
     return max(dh, dv)
 
 
-def distance(a: Fingerprint, b: Fingerprint, threshold: int, allow_rotation: bool = True) -> int | None:
+def _variant_distance(v: Variant, other: Fingerprint, threshold: int) -> int | None:
+    """
+    Function that compares a variant of an image with another image as it is.
+
+    :param v: the data of the turned or mirrored image.
+    :param other: the fingerprint of the other image.
+    :param threshold: the maximum distance in bits.
+    :return: the distance, or None if the images do not match.
+    """
+
+
+    return _oriented_distance(v.dh, v.dv, v.color, other.dh, other.dv, other.color, threshold)
+
+
+def distance(a: Fingerprint, b: Fingerprint, threshold: int, mirrors: bool = False) -> int | None:
     """
     Function that measures how far two images are, if they are similar.
 
-    @note The distance goes from 0 (same picture) to the threshold. With allow_rotation the pictures that were turned by
-    90 degrees (without EXIF data) are found too.
+    @note The distance goes from 0 (same picture) to the threshold. The pictures turned by 90, 180 or 270 degrees (without
+    EXIF data) are always found; with mirrors the pictures that were mirrored are found too, also when turned.
 
     :param a: the fingerprint of the first image.
     :param b: the fingerprint of the second image.
     :param threshold: the maximum distance in bits, out of HASH_BITS.
-    :param allow_rotation: True to compare also the images turned by 90 degrees.
+    :param mirrors: True to compare also the mirrored images.
     :return: the distance in bits, or None if the images are not similar.
     """
 
 
     # The distance in the normal orientation.
     best = _oriented_distance(a.dh, a.dv, a.color, b.dh, b.dv, b.color, threshold)
+    # The comparisons to make: the first image turned by 90 degrees (and by 270, as the second one turned by 90), and by
+    # 180 degrees; with the mirrors, each reflection of the first image.
+    attempts = [
+        (a.variants[VARIANT_ROTATE_90], b),
+        (b.variants[VARIANT_ROTATE_90], a),
+        (a.variants[VARIANT_ROTATE_180], b),
+    ]
+    if mirrors:
+        attempts.extend((a.variants[k], b) for k in VARIANT_MIRRORS)
 
-    # compare the rotated version of each image with the other one
-    if allow_rotation:
-        for x, y in ((a, b), (b, a)):
-            # The distance with x turned by 90 degrees.
-            d = _oriented_distance(x.dh_r, x.dv_r, x.color_r, y.dh, y.dv, y.color, threshold)
-            if d is not None and (best is None or d < best):
-                best = d
+    # keep the smallest distance (v is the variant, other the image it is compared with)
+    for v, other in attempts:
+        d = _variant_distance(v, other, threshold)
+        if d is not None and (best is None or d < best):
+            best = d
 
     return best
 
@@ -574,7 +639,7 @@ def distance(a: Fingerprint, b: Fingerprint, threshold: int, allow_rotation: boo
 def group_similar(
     items: Sequence[tuple[Path, Fingerprint]],
     threshold: int,
-    allow_rotation: bool = True,
+    mirrors: bool = False,
     aspect_tolerance: float = ASPECT_TOLERANCE,
     progress: Callable[[str, int, int], None] | None = None,
     cancel: Callable[[], bool] | None = None,
@@ -585,7 +650,7 @@ def group_similar(
     The images are examined in the order given, which is the order of preference: the first image not yet in a group is
     the reference of a new group. An image joins the group only if it is similar to the reference AND to every image
     already in the group, so the groups cannot grow by chains (A like B, B like C, but A not like C). Only the images
-    with an almost equal aspect ratio are compared (the inverse one too, if the rotation is allowed).
+    with an almost equal aspect ratio are compared (the inverse one too, because of the turned images).
 
     The function does not read any file: it works on the fingerprints, so it can be called again with another threshold.
 
@@ -595,7 +660,7 @@ def group_similar(
 
     :param items: the (path, fingerprint) of the images, the preferred first.
     :param threshold: the maximum distance in bits, out of HASH_BITS.
-    :param allow_rotation: True to find also the images turned by 90 degrees.
+    :param mirrors: True to find also the mirrored images.
     :param aspect_tolerance: the maximum difference between the logarithms of the aspect ratios.
     :param progress: the callback called with (phase, done, total) to report the progress, or None.
     :param cancel: the callable that returns True when the operation has to be cancelled, or None.
@@ -607,7 +672,12 @@ def group_similar(
     n = len(items)
     fps = [fp for __, fp in items]
     dh = [fp.dh for fp in fps]
-    dh_r = [fp.dh_r for fp in fps]
+    # The positions of the variants whose first hash is checked when the images are compared by it.
+    checked = (VARIANT_ROTATE_90, VARIANT_ROTATE_180) + (VARIANT_MIRRORS if mirrors else ())
+    # The first hash of those variants, for each image.
+    dh_v = [tuple(fp.variants[k].dh for k in checked) for fp in fps]
+    # The first hash of the images turned by 90 degrees.
+    dh_90 = [fp.variants[VARIANT_ROTATE_90].dh for fp in fps]
     # The logarithm of the aspect ratio of each image, and the positions sorted by it.
     logs = [math.log(fp.width / fp.height) for fp in fps]
     by_aspect = sorted(range(n), key=logs.__getitem__)
@@ -627,36 +697,61 @@ def group_similar(
         assigned[i] = True
         # The reference and its hashes.
         ref = fps[i]
-        ref_h, ref_hr = dh[i], dh_r[i]
+        ref_h, ref_v = dh[i], dh_v[i]
 
-        # The positions of the images with a similar aspect ratio: the same one and, if allowed, the inverse one.
-        windows = [(logs[i] - aspect_tolerance, logs[i] + aspect_tolerance)]
-        if allow_rotation:
-            windows.append((-logs[i] - aspect_tolerance, -logs[i] + aspect_tolerance))
-        # The images that are similar to the reference, as (position, distance).
-        matches = []
+        # The ranges of the aspect ratio to examine: the same one and the inverse one (turned images), joined in a single
+        # range when they overlap (aspect ratio near 1), so that no image is examined twice.
+        windows = [
+            (logs[i] - aspect_tolerance, logs[i] + aspect_tolerance),
+            (-logs[i] - aspect_tolerance, -logs[i] + aspect_tolerance),
+        ]
+        if windows[1][0] <= windows[0][1] and windows[0][0] <= windows[1][1]:
+            windows = [(min(windows[0][0], windows[1][0]), max(windows[0][1], windows[1][1]))]
+        # The positions of the images with such an aspect ratio, that are not yet in a group.
+        near = []
         for low, high in windows:
-            for k in range(bisect.bisect_left(sorted_logs, low), bisect.bisect_right(sorted_logs, high)):
-                j = by_aspect[k]
-                if assigned[j]:
-                    continue
-                # quick rejection on the first hash only, in the two orientations (the full check comes after)
-                if (ref_h ^ dh[j]).bit_count() > threshold and not (
-                    allow_rotation
-                    and ((ref_hr ^ dh[j]).bit_count() <= threshold or (ref_h ^ dh_r[j]).bit_count() <= threshold)
-                ):
-                    continue
-                d = distance(ref, fps[j], threshold, allow_rotation)
-                if d is not None:
-                    matches.append((j, d))
-        # the windows may overlap (aspect ratio near 1): keep each image once, in the order of preference
-        matches = sorted(set(matches))
+            near += by_aspect[bisect.bisect_left(sorted_logs, low) : bisect.bisect_right(sorted_logs, high)]
+        near = [j for j in near if not assigned[j]]
+
+        # Quick rejection on the first hash only, in all the orientations (the full check comes after). The checks are
+        # written out one by one because this is the part of the program that runs the most.
+        rot90, rot180 = ref_v[0], ref_v[1]
+        hits = [
+            j for j in near
+            if (ref_h ^ dh[j]).bit_count() <= threshold
+            or (dh_90[j] ^ ref_h).bit_count() <= threshold
+            or (rot90 ^ dh[j]).bit_count() <= threshold
+            or (rot180 ^ dh[j]).bit_count() <= threshold
+        ]
+        # the mirrored images are examined only if requested, among the ones not yet accepted
+        if mirrors:
+            found = set(hits)
+            m0, m1, m2, m3 = ref_v[2:]
+            hits += [
+                j for j in near
+                if j not in found
+                and (
+                    (m0 ^ dh[j]).bit_count() <= threshold
+                    or (m1 ^ dh[j]).bit_count() <= threshold
+                    or (m2 ^ dh[j]).bit_count() <= threshold
+                    or (m3 ^ dh[j]).bit_count() <= threshold
+                )
+            ]
+        # The images that are similar to the reference, as (position, distance), in the order of preference.
+        matches = []
+
+        # measure the distance of each candidate (j is the position of the candidate)
+        for j in hits:
+            d = distance(ref, fps[j], threshold, mirrors)
+            if d is not None:
+                matches.append((j, d))
+        matches.sort()
 
         # The members of the group, as (position, distance from the reference).
         members = [(i, 0)]
         # add the images that are similar also to all the members already accepted
         for j, d in matches:
-            if all(distance(fps[j], fps[m], threshold, allow_rotation) is not None for m, __ in members[1:]):
+            if all(distance(fps[j], fps[m], threshold, mirrors) is not None for m, __ in members[1:]):
                 members.append((j, d))
                 assigned[j] = True
         if len(members) > 1:
@@ -688,7 +783,7 @@ def _rebase(
     fps: dict[Path, Fingerprint],
     ordered: list[Path],
     threshold: int,
-    allow_rotation: bool,
+    mirrors: bool,
 ) -> SimilarGroup:
     """
     Function that puts the images of a group in another order: the first one becomes the reference and the distances
@@ -701,7 +796,7 @@ def _rebase(
     :param fps: the fingerprints of the images, by path.
     :param ordered: the paths of the group in the new order.
     :param threshold: the maximum distance in bits used to make the group.
-    :param allow_rotation: True if the images turned by 90 degrees were allowed.
+    :param mirrors: True if the mirrored images were allowed.
     :return: the group in the new order.
     """
 
@@ -715,7 +810,7 @@ def _rebase(
     # The distances from it (the threshold if, against the expectations, they are not known).
     distances = [0]
     for path in ordered[1:]:
-        d = distance(ref, fps[path], threshold, allow_rotation)
+        d = distance(ref, fps[path], threshold, mirrors)
         distances.append(threshold if d is None else d)
 
     return SimilarGroup(ordered, distances)
@@ -726,7 +821,7 @@ def group_with_criteria(
     infos: dict[Path, FileInfo],
     threshold: int,
     criteria: list[str] | None = None,
-    allow_rotation: bool = True,
+    mirrors: bool = False,
     progress: Callable[[str, int, int], None] | None = None,
     cancel: Callable[[], bool] | None = None,
 ) -> list[SimilarGroup]:
@@ -746,7 +841,7 @@ def group_with_criteria(
     :param infos: the data of the files, by path, as built by build_infos.
     :param threshold: the maximum distance in bits, out of HASH_BITS.
     :param criteria: the names of the criteria from the most to the least important, or None for the default ones.
-    :param allow_rotation: True to find also the images turned by 90 degrees.
+    :param mirrors: True to find also the mirrored images.
     :param progress: the callback called with (phase, done, total) to report the progress, or None.
     :param cancel: the callable that returns True when the operation has to be cancelled, or None.
     :return: the groups of at least two images, each one with the image to keep first.
@@ -758,11 +853,11 @@ def group_with_criteria(
     # The images from the best to the worst.
     items = [(i.path, fps[i.path]) for i in best_first([infos[p] for p in fps], criteria)]
     # The groups, each one built around the best of its images.
-    groups = group_similar(items, threshold, allow_rotation, progress=progress, cancel=cancel)
+    groups = group_similar(items, threshold, mirrors, progress=progress, cancel=cancel)
 
     # sort again the images of each group (group is the group being examined)
     return [
-        _rebase(g, fps, [i.path for i in best_first([infos[p] for p in g.paths], criteria)], threshold, allow_rotation)
+        _rebase(g, fps, [i.path for i in best_first([infos[p] for p in g.paths], criteria)], threshold, mirrors)
         for g in groups
     ]
 
@@ -792,7 +887,7 @@ class SimilarResult:
         self,
         threshold: int,
         criteria: list[str] | None = None,
-        allow_rotation: bool = True,
+        mirrors: bool = False,
         progress: Callable[[str, int, int], None] | None = None,
         cancel: Callable[[], bool] | None = None,
     ) -> list[SimilarGroup]:
@@ -805,7 +900,7 @@ class SimilarResult:
 
         :param threshold: the maximum distance in bits, out of HASH_BITS.
         :param criteria: the names of the criteria from the most to the least important, or None for the default ones.
-        :param allow_rotation: True to find also the images turned by 90 degrees.
+        :param mirrors: True to find also the mirrored images.
         :param progress: the callback called with (phase, done, total) to report the progress, or None.
         :param cancel: the callable that returns True when the operation has to be cancelled, or None.
         :return: the new groups.
@@ -813,7 +908,7 @@ class SimilarResult:
 
 
         self.groups = group_with_criteria(
-            self.fingerprints, self.infos, threshold, criteria, allow_rotation, progress, cancel
+            self.fingerprints, self.infos, threshold, criteria, mirrors, progress, cancel
         )
 
         return self.groups
@@ -823,7 +918,7 @@ def find_similar_images(
     root: Path | str,
     threshold: int,
     criteria: list[str] | None = None,
-    allow_rotation: bool = True,
+    mirrors: bool = False,
     progress: Callable[[str, int, int], None] | None = None,
     cancel: Callable[[], bool] | None = None,
     extensions: Iterable[str] | None = None,
@@ -850,7 +945,7 @@ def find_similar_images(
     :param root: the root folder where to search.
     :param threshold: the maximum distance in bits, out of HASH_BITS.
     :param criteria: the names of the criteria from the most to the least important, or None for the default ones.
-    :param allow_rotation: True to find also the images turned by 90 degrees.
+    :param mirrors: True to find also the mirrored images.
     :param progress: the callback called with (phase, done, total) to report the progress, or None.
     :param cancel: the callable that returns True when the operation has to be cancelled, or None.
     :param extensions: the extensions to search among those of the images, or None for all the images.
@@ -899,7 +994,7 @@ def find_similar_images(
 
     # The data of the files, and the groups.
     infos = build_infos(fps)
-    groups = group_with_criteria(fps, infos, threshold, criteria, allow_rotation, progress, cancel)
+    groups = group_with_criteria(fps, infos, threshold, criteria, mirrors, progress, cancel)
 
     return SimilarResult(root, len(paths), fps, infos, skipped, groups)
 

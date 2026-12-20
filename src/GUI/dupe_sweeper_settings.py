@@ -30,6 +30,7 @@ DEFAULT_SETTINGS = {
     "last_filter_key": "all", # the key of the last file type filter used ("custom" for the custom one)
     "custom_extensions": [], # the extensions of the custom filter
     "keep_criteria": list(DEFAULT_CRITERIA), # the criteria that choose the image to keep, from the most important
+    "find_mirrored": False, # also look for mirrored images in the search of the similar images
     "similar_threshold": 15, # the last threshold of the search of the similar images, in bits out of 256
     "last_search_mode": "exact", # the last search mode used: "exact" (identical files) | "similar" (similar images)
 }

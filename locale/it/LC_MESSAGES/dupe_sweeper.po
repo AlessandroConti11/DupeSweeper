@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  DupeSweeper\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-20 15:34+0100\n"
+"POT-Creation-Date: 2026-12-20 20:05+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: it\n"
@@ -115,14 +115,12 @@ msgstr "Apri"
 msgid "Show in folder"
 msgstr "Mostra nella cartella"
 
-#, python-brace-format
 msgid "Also copy kept file to {dest}"
 msgstr "Copia anche il file tenuto in {dest}"
 
 msgid "Cancel"
 msgstr "Annulla"
 
-#, python-brace-format
 msgid "Apply (move to {dest})"
 msgstr "Applica (sposta in {dest})"
 
@@ -156,7 +154,6 @@ msgstr "Scegli una cartella e premi “Cerca duplicati”."
 msgid "Choose a folder and click “Find duplicates”."
 msgstr "Scegli una cartella e premi “Cerca duplicati”."
 
-#, python-brace-format
 msgid "{name} ({count}): {exts}"
 msgstr "{name} ({count}): {exts}"
 
@@ -182,7 +179,6 @@ msgstr "Seleziona una cartella valida."
 msgid "The custom filter has no extensions."
 msgstr "Il filtro personalizzato non contiene estensioni."
 
-#, python-brace-format
 msgid "Scanning ({filter})…"
 msgstr "Scansione in corso ({filter})…"
 
@@ -192,7 +188,6 @@ msgstr "La ricerca di immagini simili richiede la libreria Pillow."
 msgid "Scanning images…"
 msgstr "Scansione in corso…"
 
-#, python-brace-format
 msgid ""
 "{n_move} file will be moved to:\n"
 "{dest_path}\n"
@@ -206,7 +201,6 @@ msgstr[1] ""
 "Verranno spostati {n_move} file in:\n"
 "{dest_path}\n"
 
-#, python-brace-format
 msgid "and the {n_keep} kept file will also be copied there.\n"
 msgid_plural "and the {n_keep} kept files will also be copied there.\n"
 msgstr[0] "e anche il file tenuto ({n_keep}) verrà copiato lì.\n"
@@ -258,7 +252,6 @@ msgstr "Ripristino in corso…"
 msgid "Cancelling…"
 msgstr "Annullamento in corso…"
 
-#, python-brace-format
 msgid "Scanning… {done} files checked"
 msgstr "Scansione… {done} file esaminati"
 
@@ -277,7 +270,6 @@ msgstr "Ripristino in corso…"
 msgid "Moving"
 msgstr "Spostamento"
 
-#, python-brace-format
 msgid "Done: {moved} file moved, {copied} copied to {dest}."
 msgid_plural "Done: {moved} files moved, {copied} copied to {dest}."
 msgstr[0] "Fatto: {moved} file spostato, {copied} copiati in {dest}."
@@ -320,7 +312,6 @@ msgstr "Operazione annullata."
 msgid "Error."
 msgstr "Errore."
 
-#, python-brace-format
 msgid ""
 "An error occurred:\n"
 "{err}"
@@ -343,7 +334,6 @@ msgstr "Nessun file selezionato"
 msgid "Click a file in the list to preview it."
 msgstr "Clicca su un file dell'elenco per vederne l'anteprima."
 
-#, python-brace-format
 msgid ""
 "\n"
 "{size} · modified on {mod}"
@@ -358,7 +348,6 @@ msgstr ""
 "\n"
 "(file non accessibile)"
 
-#, python-brace-format
 msgid ""
 "Legacy Office files ({ext}) do not have built-in preview.\n"
 "Use “Open” to view with the default app."
@@ -377,7 +366,6 @@ msgstr ""
 "\n"
 "Oppure usa “Apri”."
 
-#, python-brace-format
 msgid ""
 "Preview not available for {ext} files.\n"
 "Use “Open” to view with the default app."
@@ -388,7 +376,6 @@ msgstr ""
 msgid "without extension"
 msgstr "senza estensione"
 
-#, python-brace-format
 msgid ""
 "The {pkg} library is required for this preview:\n"
 "pip install {pkg}\n"
@@ -400,7 +387,6 @@ msgstr ""
 "\n"
 "Oppure usa “Apri”."
 
-#, python-brace-format
 msgid ""
 "Preview unavailable.\n"
 "({err})"
@@ -425,7 +411,6 @@ msgstr ""
 ".\n"
 "Usa “Apri” per vederlo."
 
-#, python-brace-format
 msgid ""
 "Unable to open file:\n"
 "{err}"
@@ -694,6 +679,9 @@ msgstr "Su"
 
 msgid "Down"
 msgstr "Giu"
+
+msgid "Also find mirrored images (slower)"
+msgstr "Trova anche immagini speculari (più lento)"
 
 msgid "Clear cache"
 msgstr "Svuota la cache"

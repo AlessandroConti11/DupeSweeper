@@ -434,6 +434,8 @@ class AppearanceMixin:
         if self.copy_keep_var.get() == old_copy_default:
             self.copy_keep_var.set(self.settings["default_copy_keep"])
         self._refresh_texts()
+        # the criteria and the mirrored images change the groups of similar images already shown: they are made again
+        self._schedule_regroup()
         return self._persist_state()
 
     def _persist_state(self) -> str | None:

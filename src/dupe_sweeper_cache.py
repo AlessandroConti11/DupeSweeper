@@ -3,17 +3,20 @@ import sqlite3
 import threading
 from pathlib import Path
 
-from dupe_sweeper_similarity import FINGERPRINT_VERSION, Fingerprint
+from dupe_sweeper_similarity import COLOR_GRID, FINGERPRINT_VERSION, VARIANT_COUNT, Fingerprint, Variant
 
 
 # The name of the file of the cache, which is placed in the folder of the settings.
 CACHE_FILE_NAME = "DupeSweeper_cache.sqlite"
 # The version of the structure of the database: a database with another version is discarded and created again.
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 # The number of results collected before they are written to the database.
 BATCH_SIZE = 200
 # The number of bytes of a hash saved in the database (HASH_BITS / 8).
 HASH_BYTES = 32
+# The number of bytes of a color signature, and of a variant (two hashes and a color signature) saved in the database.
+COLOR_BYTES = COLOR_GRID * COLOR_GRID * 3
+VARIANT_BYTES = 2 * HASH_BYTES + COLOR_BYTES
 
 # The statement that creates the table of the fingerprints, one row for each image file.
 _CREATE = """
@@ -24,8 +27,8 @@ CREATE TABLE fingerprints (
     algo INTEGER NOT NULL,
     status TEXT NOT NULL,
     width INTEGER, height INTEGER,
-    dh BLOB, dv BLOB, dh_r BLOB, dv_r BLOB,
-    color BLOB, color_r BLOB,
+    dh BLOB, dv BLOB, color BLOB,
+    variants BLOB,
     has_meta INTEGER, taken REAL
 ) WITHOUT ROWID
 """
@@ -45,6 +48,45 @@ def cache_path(folder: Path | str) -> Path:
 
 
     return Path(folder) / CACHE_FILE_NAME
+
+
+def _pack_variants(variants: tuple[Variant, ...]) -> bytes:
+    """
+    Function that packs the variants of a fingerprint in a single block of bytes.
+
+    :param variants: the VARIANT_COUNT variants of the fingerprint.
+    :return: the bytes: for each variant the two hashes and the color signature, one after the other.
+    """
+
+
+    return b"".join(v.dh.to_bytes(HASH_BYTES, "big") + v.dv.to_bytes(HASH_BYTES, "big") + v.color for v in variants)
+
+
+def _unpack_variants(raw: bytes | None) -> tuple[Variant, ...] | None:
+    """
+    Function that reads again the variants packed by _pack_variants.
+
+    :param raw: the bytes saved in the database.
+    :return: the variants, or None if the block does not have the expected length.
+    """
+
+
+    if raw is None or len(raw) != VARIANT_COUNT * VARIANT_BYTES:
+        return None
+    # The variants read, one for each block of VARIANT_BYTES bytes.
+    result = []
+
+    for start in range(0, len(raw), VARIANT_BYTES):
+        block = raw[start : start + VARIANT_BYTES]
+        result.append(
+            Variant(
+                int.from_bytes(block[:HASH_BYTES], "big"),
+                int.from_bytes(block[HASH_BYTES : 2 * HASH_BYTES], "big"),
+                bytes(block[2 * HASH_BYTES :]),
+            )
+        )
+
+    return tuple(result)
 
 
 def _sidecars(path: Path) -> list[Path]:
@@ -222,13 +264,12 @@ class FingerprintCache:
 
         # an image that cannot be compared: only the reason
         if not isinstance(result, Fingerprint):
-            return head + (result,) + (None,) * 10
+            return head + (result,) + (None,) * 8
 
         return head + (
             _OK, result.width, result.height,
-            result.dh.to_bytes(HASH_BYTES, "big"), result.dv.to_bytes(HASH_BYTES, "big"),
-            result.dh_r.to_bytes(HASH_BYTES, "big"), result.dv_r.to_bytes(HASH_BYTES, "big"),
-            result.color, result.color_r, int(result.has_meta), result.taken,
+            result.dh.to_bytes(HASH_BYTES, "big"), result.dv.to_bytes(HASH_BYTES, "big"), result.color,
+            _pack_variants(result.variants), int(result.has_meta), result.taken,
         )
 
     def lookup(self, path: Path, size: int, mtime_ns: int) -> Fingerprint | str | None:
@@ -250,7 +291,7 @@ class FingerprintCache:
             try:
                 # The row of the image, if there is one that is still valid.
                 row = self._conn.execute(
-                    "SELECT status, width, height, dh, dv, dh_r, dv_r, color, color_r, has_meta, taken "
+                    "SELECT status, width, height, dh, dv, color, variants, has_meta, taken "
                     "FROM fingerprints WHERE path = ? AND size = ? AND mtime_ns = ? AND algo = ?",
                     (os.fspath(path), size, mtime_ns, FINGERPRINT_VERSION),
                 ).fetchone()
@@ -262,12 +303,15 @@ class FingerprintCache:
             return None
         if row[0] != _OK:
             return row[0]
+        # The turned and mirrored variants, or None if the row is damaged (the image is then read again).
+        variants = _unpack_variants(row[6])
+        if variants is None:
+            return None
 
         return Fingerprint(
             width=row[1], height=row[2],
             dh=int.from_bytes(row[3], "big"), dv=int.from_bytes(row[4], "big"),
-            dh_r=int.from_bytes(row[5], "big"), dv_r=int.from_bytes(row[6], "big"),
-            color=bytes(row[7]), color_r=bytes(row[8]), has_meta=bool(row[9]), taken=row[10],
+            color=bytes(row[5]), has_meta=bool(row[7]), taken=row[8], variants=variants,
         )
 
     def store(self, path: Path, size: int, mtime_ns: int, result: Fingerprint | str) -> None:
@@ -309,7 +353,7 @@ class FingerprintCache:
             return
         try:
             self._conn.executemany(
-                "INSERT OR REPLACE INTO fingerprints VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", self._queue
+                "INSERT OR REPLACE INTO fingerprints VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", self._queue
             )
             self._conn.commit()
             self._queue = []

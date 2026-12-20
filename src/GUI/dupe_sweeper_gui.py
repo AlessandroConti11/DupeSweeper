@@ -130,8 +130,8 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         self.threshold_var = tk.DoubleVar(value=self.settings["similar_threshold"])
         # The text that describes the threshold.
         self.threshold_text_var = tk.StringVar()
-        # The threshold of the groups shown now.
-        self._shown_threshold = self.settings["similar_threshold"]
+        # The options of the groups shown now (threshold, mirrors, criteria), see _search_options.
+        self._shown_options = None
 
         # The text shown in the filter combobox.
         self.filter_var = tk.StringVar()
@@ -350,6 +350,19 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
 
         return max(sim.THRESHOLD_MIN, min(sim.THRESHOLD_MAX, int(round(self.threshold_var.get()))))
 
+    def _search_options(self) -> tuple[int, bool, tuple[str, ...]]:
+        """
+        Function that reads the options that decide the groups of similar images.
+
+        @note If they change after a search, the groups are made again without reading the files.
+
+        :return: the tuple (threshold in bits, True if the mirrored images are searched, criteria that choose the image to
+            keep).
+        """
+
+
+        return self._threshold(), bool(self.settings["find_mirrored"]), tuple(self.settings["keep_criteria"])
+
     def _update_threshold_text(self) -> None:
         """
         Function that describes the threshold: bits, percentage and, if it is one of the presets, its name.
@@ -417,23 +430,25 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         reading any file.
 
         The choices of the user are kept in the groups that did not change. It does nothing without a result of a
-        search, while an operation is running, or if the threshold is the one of the groups shown.
+        search, while an operation is running, or if the options are the ones of the groups shown (threshold, mirrored
+        images and criteria, which can also change in the settings).
         """
 
 
         self._regroup_job = None
 
-        # nothing to do without a result, while busy, or if the threshold did not change
-        if self.busy or self.similar_result is None or self._threshold() == self._shown_threshold:
+        # nothing to do without a result, while busy, or if the options did not change
+        if self.busy or self.similar_result is None or self._search_options() == self._shown_options:
             return
-        # The threshold, the criteria and the result to use.
-        threshold = self._threshold()
-        criteria = list(self.settings["keep_criteria"])
+        # The threshold, the mirrors, the criteria and the result to use.
+        threshold, mirrors, criteria = self._search_options()
         result = self.similar_result
         self.status_var.set(_("Comparing images…"))
         self._start_worker(
             "regroup",
-            lambda: result.regroup(threshold, criteria, progress=self._progress_cb, cancel=self.cancel_flag.is_set),
+            lambda: result.regroup(
+                threshold, list(criteria), mirrors, progress=self._progress_cb, cancel=self.cancel_flag.is_set
+            ),
         )
 
     def _scan_button_text(self) -> str:
@@ -806,8 +821,8 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         self.status_var.set(_("Scanning images…"))
 
         # The threshold, the criteria and the options of the scan.
-        threshold = self._threshold()
-        criteria = list(self.settings["keep_criteria"])
+        threshold, mirrors, criteria = self._search_options()
+        criteria = list(criteria)
         excluded = list(self.settings.get("excluded_folders", []))
         ignore_hidden = bool(self.settings.get("ignore_hidden", False))
         dest_name = self.settings.get("ignore_dir_name", core.IGNORE_DIR_NAME)
@@ -821,6 +836,7 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
                 self.root_dir,
                 threshold,
                 criteria,
+                mirrors,
                 progress=self._progress_cb,
                 cancel=self.cancel_flag.is_set,
                 excluded_folders=excluded,
@@ -1078,10 +1094,10 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
             self._show_groups(data)
         elif kind == "similar":
             self.similar_result = data
-            self._shown_threshold = self._threshold()
+            self._shown_options = self._search_options()
             self._show_similar(data.groups, [])
         elif kind == "regroup":
-            self._shown_threshold = self._threshold()
+            self._shown_options = self._search_options()
             self._show_similar(data, self.groups)
         elif kind == "apply":
             # The number of moved files, of copied files and the error messages, in this order.
@@ -1130,7 +1146,7 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         elif kind == "cancelled":
             if self._worker_kind == "regroup":
                 # the groups shown are still valid: only the slider goes back to their threshold
-                self.threshold_var.set(self._shown_threshold)
+                self.threshold_var.set(self._shown_options[0])
                 self._update_threshold_text()
                 self.status_var.set(self._summary_text())
             else:
