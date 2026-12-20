@@ -9,6 +9,35 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 
+## [1.4.0] - 2026-12-20
+
+### Added
+
+- The images turned by 90, 180 or 270 degrees are always found in the search
+  of the similar images (the ones turned by 180 degrees were missing in 1.3.0).
+- Mirrored images (flipped left to right or top to bottom, and the two diagonal
+  reflections, also when resized) are found too when the new option "Also find
+  mirrored images" is on in the Settings. It is off by default because it makes
+  the comparison slower.
+
+### Changed
+
+- The cache of the similar images keeps more data for each image (about 110 MB
+  every 100,000 images instead of about 31 MB), so the images are read again
+  once after the update.
+- When the criteria that choose the image to keep, or the option of the mirrored
+  images, are changed in the Settings, the groups already shown are made again
+  at once, without reading the files, and the choices already made are kept in
+  the groups that did not change.
+- The settings file has a new key (`find_mirrored`); an existing file is still
+  valid and the missing key takes its default value.
+
+### Known limitations
+
+- Cropped images are not recognized as similar.
+- The command line version does not search for similar images yet.
+
+
 ## [1.3.0] - 2026-12-20
 
 ### Added
@@ -124,6 +153,7 @@ First public release.
 
 
 [Unreleased]: https://github.com/AlessandroConti11/DupeSweeper/compare/v1.0.0...HEAD
+[1.4.0]: https://github.com/AlessandroConti11/DupeSweeper/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/AlessandroConti11/DupeSweeper/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/AlessandroConti11/DupeSweeper/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/AlessandroConti11/DupeSweeper/compare/v1.0.0...v1.1.0
