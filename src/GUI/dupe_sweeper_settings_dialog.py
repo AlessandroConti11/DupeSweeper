@@ -9,9 +9,12 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 import dupe_sweeper_core as core
+from dupe_sweeper_cache import cache_size, clear_cache
+from dupe_sweeper_criteria import CRITERIA_KEYS
 from dupe_sweeper_i18n import _, pgettext, available_languages
 from dupe_sweeper_theme import FONT_SCALE_MIN, FONT_SCALE_MAX, FONT_SCALE_STEP, clamp_font_scale
-from dupe_sweeper_settings import DEFAULT_SETTINGS
+from dupe_sweeper_settings import DEFAULT_SETTINGS, similar_cache_path
+from dupe_sweeper_utils import fmt_size
 
 
 class SettingsDialog(tk.Toplevel):
@@ -61,6 +64,8 @@ class SettingsDialog(tk.Toplevel):
         self.dest_name_var = tk.StringVar(value=self.app.settings["ignore_dir_name"])
         # The folders excluded from the search, as names or paths.
         self.excluded_items = list(self.app.settings["excluded_folders"])
+        # The criteria that choose the image to keep in the groups of similar images, from the most important.
+        self.criteria_items = list(self.app.settings["keep_criteria"])
         # The font scale shown in the dialog, as a percentage (applied live).
         self.font_pct = self.app.font_pct
         # The font scale to restore if the dialog is closed without saving.
@@ -171,8 +176,8 @@ class SettingsDialog(tk.Toplevel):
         """
         Function that builds all the widgets of the dialog.
 
-        The dialog has a footer with the buttons, anchored at the bottom, and a container with three sections:
-        appearance and language, scan and destination, and excluded folders.
+        The dialog has a footer with the buttons, anchored at the bottom, and a container with four sections:
+        appearance and language, scan and destination, similar images, and excluded folders.
 
         @warning The footer has to be built before the container: it is anchored at the bottom of the window, so this
         way it is never cut off.
@@ -188,9 +193,10 @@ class SettingsDialog(tk.Toplevel):
         container = ttk.Frame(self, padding=(14, 14, 14, 10))
         container.pack(side="top", fill="both", expand=True)
 
-        # build the three sections from the top to the bottom
+        # build the four sections from the top to the bottom
         self._build_appearance_section(container)
         self._build_scan_section(container)
+        self._build_similar_section(container)
         self._build_excluded_section(container)
 
     def _build_footer(self) -> None:
@@ -304,6 +310,131 @@ class SettingsDialog(tk.Toplevel):
             row=2, column=1, sticky="ew", padx=(10, 0), pady=(6, 2)
         )
 
+    def _criteria_labels(self) -> dict[str, str]:
+        """
+        Function that builds the translated names of the criteria that choose the image to keep.
+
+        :return: the names, by key of the criterion.
+        """
+
+
+        return {
+            "resolution": _("Highest resolution"),
+            "metadata": _("With metadata (EXIF)"),
+            "size": _("Heaviest file (same format only)"),
+            "oldest": _("Oldest (date of the shot or of the file)"),
+        }
+
+    def _build_similar_section(self, container: ttk.Frame) -> None:
+        """
+        Function that builds the section of the similar images: the order of the criteria that choose the image to keep
+        and the cache of the images.
+
+        :param container: the frame that contains the sections of the dialog.
+        """
+
+
+        # The section of the similar images.
+        sec = ttk.LabelFrame(container, text=_("Similar images"), padding=10)
+        sec.pack(fill="x", pady=(0, 10))
+        sec.columnconfigure(0, weight=1)
+
+
+        # the hint, the list of the criteria and the buttons to move them
+        ttk.Label(sec, text=_("Image to keep in each group, in order of importance:"), wraplength=540).grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 6)
+        )
+        self.crit_listbox = tk.Listbox(
+            sec, height=len(CRITERIA_KEYS), exportselection=False, activestyle="none", relief="flat", bd=1
+        )
+        self.crit_listbox.grid(row=1, column=0, sticky="ew")
+        # The frame that contains the buttons next to the list.
+        side = ttk.Frame(sec)
+        side.grid(row=1, column=1, sticky="ns", padx=(8, 0))
+        ttk.Button(side, text=_("Up"), command=lambda: self._move_criterion(-1)).pack(fill="x", pady=(0, 6))
+        ttk.Button(side, text=_("Down"), command=lambda: self._move_criterion(1)).pack(fill="x")
+        self._fill_criteria(0)
+
+        # the cache of the images: its size and the button to empty it
+        # The row that contains the size of the cache and the button.
+        cache_row = ttk.Frame(sec)
+        cache_row.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        self.cache_label = ttk.Label(cache_row)
+        self.cache_label.pack(side="left")
+        ttk.Button(cache_row, text=_("Clear cache"), command=self._clear_cache).pack(side="right")
+        self._update_cache_label()
+
+    def _fill_criteria(self, select: int | None = None) -> None:
+        """
+        Function that shows the criteria in the list, numbered, and selects one of them.
+
+        :param select: the position of the criterion to select, or None to select none.
+        """
+
+
+        # The translated names of the criteria.
+        labels = self._criteria_labels()
+        self.crit_listbox.delete(0, "end")
+
+        # one line per criterion (i is the position, key the criterion)
+        for i, key in enumerate(self.criteria_items):
+            self.crit_listbox.insert("end", f"{i + 1}. {labels[key]}")
+        if select is not None:
+            self.crit_listbox.selection_set(select)
+            self.crit_listbox.see(select)
+
+    def _move_criterion(self, delta: int) -> None:
+        """
+        Function that moves the selected criterion up or down, keeping it selected.
+
+        :param delta: -1 to move it up, 1 to move it down.
+        """
+
+
+        # The positions selected in the list.
+        sel = self.crit_listbox.curselection()
+
+        # nothing selected: nothing to move
+        if not sel:
+            return
+        # The current position of the criterion and the new one.
+        i, j = sel[0], sel[0] + delta
+
+        # the criterion is already the first or the last
+        if not 0 <= j < len(self.criteria_items):
+            return
+        self.criteria_items[i], self.criteria_items[j] = self.criteria_items[j], self.criteria_items[i]
+        self._fill_criteria(j)
+
+    def _update_cache_label(self) -> None:
+        """
+        Function that shows the space used on the disk by the cache of the images.
+        """
+
+
+        # The space used by the cache, in bytes.
+        size = cache_size(similar_cache_path())
+        self.cache_label.configure(
+            text=_("Cache of the images: {size}").format(size=fmt_size(size)) if size else _("Cache of the images: empty")
+        )
+
+    def _clear_cache(self) -> None:
+        """
+        Function that empties the cache of the images, after the confirmation of the user.
+
+        @note It acts at once, it does not wait for the Save button.
+        """
+
+
+        # ask for the confirmation
+        if not messagebox.askyesno(
+            _("Settings"), _("Delete the cache? The next search of similar images will be slower."), parent=self
+        ):
+            return
+        if not clear_cache(similar_cache_path()):
+            messagebox.showwarning(_("Settings"), _("The cache could not be deleted."), parent=self)
+        self._update_cache_label()
+
     def _build_excluded_section(self, container: ttk.Frame) -> None:
         """
         Function that builds the section of the automatically excluded folders.
@@ -360,21 +491,24 @@ class SettingsDialog(tk.Toplevel):
 
     def _apply_theme(self) -> None:
         """
-        Function that applies the colors of the current theme to the dialog and to the list of the excluded folders.
+        Function that applies the colors of the current theme to the dialog and to its lists.
         """
 
 
         # The colors of the current theme.
         palette = self.app.palette
         self.configure(background=palette["bg"])
-        self.excl_listbox.configure(
-            background=palette["surface"],
-            foreground=palette["fg"],
-            selectbackground=palette["select_bg"],
-            selectforeground=palette["select_fg"],
-            highlightbackground=palette["border"],
-            highlightcolor=palette["accent"],
-        )
+
+        # the two lists have the same colors (listbox is the list being colored)
+        for listbox in (self.excl_listbox, self.crit_listbox):
+            listbox.configure(
+                background=palette["surface"],
+                foreground=palette["fg"],
+                selectbackground=palette["select_bg"],
+                selectforeground=palette["select_fg"],
+                highlightbackground=palette["border"],
+                highlightcolor=palette["accent"],
+            )
 
 
     def _add_folder(self) -> None:
@@ -444,6 +578,9 @@ class SettingsDialog(tk.Toplevel):
         # empty the list of the excluded folders
         self.excluded_items.clear()
         self.excl_listbox.delete(0, "end")
+        # restore the order of the criteria (the cache is not touched: it has its own button)
+        self.criteria_items = list(DEFAULT_SETTINGS["keep_criteria"])
+        self._fill_criteria(0)
 
 
     def _save(self) -> None:
@@ -476,6 +613,7 @@ class SettingsDialog(tk.Toplevel):
             "ignore_dir_name": sanitized_dest,
             "default_copy_keep": bool(self.default_copy_var.get()),
             "font_scale": self.font_pct,
+            "keep_criteria": list(self.criteria_items),
         }
 
         # apply the settings and close the dialog

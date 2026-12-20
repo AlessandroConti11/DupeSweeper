@@ -14,11 +14,13 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 import dupe_sweeper_core as core
+import dupe_sweeper_similarity as sim
 from dupe_sweeper_constants import FILTER_PRESETS
+from dupe_sweeper_criteria import order_exact_groups
 from dupe_sweeper_paths import _resource_path
 from dupe_sweeper_i18n import _, ngettext, set_language
 from dupe_sweeper_theme import THEMES
-from dupe_sweeper_settings import load_settings
+from dupe_sweeper_settings import load_settings, similar_cache_path
 from dupe_sweeper_settings_dialog import SettingsDialog
 from dupe_sweeper_preview_panel import PreviewPanelMixin
 from dupe_sweeper_appearance import AppearanceMixin
@@ -28,8 +30,9 @@ from dupe_sweeper_undo import undo_last, undo_preview
 
 class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
     """
-    Class that implements the main window of Dupe Sweeper: it builds the interface, starts the search and the
-    application of the plan in a worker thread and shows their progress and result.
+    Class that implements the main window of Dupe Sweeper: it builds the interface, starts the search (of the identical
+    files or of the similar images), the application of the plan and its undo in a worker thread, and shows their
+    progress and result.
 
     @note The groups of duplicates are shown and handled by the results mixin, the preview by the preview panel
     mixin, and the theme, fonts and texts by the appearance mixin.
@@ -98,8 +101,16 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
 
         # The root folder of the last search, or None before the first one.
         self.root_dir = None
-        # The groups of duplicates, as [{"paths": [Path], "keeps": set[Path], "skip": bool}].
+        # The groups of duplicates, as [{"paths": [Path], "keeps": {Path}, "skip": bool}].
         self.groups = []
+        # The result of the last search of similar images, or None (it makes the groups again with another threshold).
+        self.similar_result = None
+        # The note on the images that were not compared, added to the summary of the results.
+        self._skipped_note = ""
+        # The kind of the operation of the worker thread ("scan", "similar", "regroup", "apply", "undo").
+        self._worker_kind = ""
+        # The pending call that makes the groups again, after the slider of the threshold stopped.
+        self._regroup_job = None
 
         # The folder typed or chosen by the user.
         self.folder_var = tk.StringVar(value=self.settings.get("last_folder", ""))
@@ -113,18 +124,29 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         if self.current_filter_key not in (*FILTER_PRESETS.keys(), "custom"):
             self.current_filter_key = "all"
 
+        # The search mode in use: "exact" (identical files) or "similar" (similar images, which needs Pillow).
+        self.mode_var = tk.StringVar(value=self.settings["last_search_mode"] if sim.HAVE_PIL else "exact")
+        # The threshold of the similar images in bits, moved by the slider.
+        self.threshold_var = tk.DoubleVar(value=self.settings["similar_threshold"])
+        # The text that describes the threshold.
+        self.threshold_text_var = tk.StringVar()
+        # The threshold of the groups shown now.
+        self._shown_threshold = self.settings["similar_threshold"]
+
         # The text shown in the filter combobox.
         self.filter_var = tk.StringVar()
         # The description of the filter, with its extensions.
         self.filter_detail_var = tk.StringVar()
         # The text of the status line.
-        self.status_var = tk.StringVar(value=_("Choose a folder and click “Find duplicates”."))
+        self.status_var = tk.StringVar()
 
         # build the interface and apply theme, font layout and filter
         self._build_ui()
         self._apply_theme()
         self._apply_font_layout(self.font_pct / 100)
         self._sync_filter_ui()
+        self._sync_mode_ui()
+        self.status_var.set(self._idle_text())
         self.after(100, self._poll_queue)
 
 
@@ -132,8 +154,9 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         """
         Function that builds all the widgets of the main window.
 
-        The window has the folder row, the filter row, a hint, a paned area with the tree of the groups and the preview
-        panel, and a bottom bar with the progress bar, the status line and the action buttons.
+        The window has the folder row, the mode row, the filter row, the similarity row (only in the mode of the similar
+        images), a hint, a paned area with the tree of the groups and the preview panel, and a bottom bar with the
+        progress bar, the status line and the action buttons.
         """
 
 
@@ -152,21 +175,40 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         self.entry.pack(side="left", fill="x", expand=True, padx=8)
         self.btn_browse = ttk.Button(top, text=_("Browse…"), command=self.browse)
         self.btn_browse.pack(side="left")
-        self.btn_scan = ttk.Button(top, text=_("Find duplicates"), command=self.start_scan)
+        self.btn_scan = ttk.Button(top, text=self._scan_button_text(), command=self.start_scan)
         self.btn_scan.pack(side="left", padx=(8, 0))
         self.btn_undo = ttk.Button(top, text=_("Undo last operation"), command=self.undo)
         self.btn_undo.pack(side="left", padx=(8, 0))
         self.btn_settings = ttk.Button(top, text=_("Settings…"), command=self.open_settings)
         self.btn_settings.pack(side="left", padx=(8, 0))
 
+        # mode row: identical files or similar images
+        # The frame of the mode row.
+        self.mode_row = ttk.Frame(self)
+        self.mode_row.pack(fill="x", padx=10, pady=(0, 5))
+        self.lbl_mode = ttk.Label(self.mode_row, text=_("Search for:"))
+        self.lbl_mode.pack(side="left")
+        self.rb_exact = ttk.Radiobutton(
+            self.mode_row, text=_("Identical files"), value="exact", variable=self.mode_var, command=self._on_mode_changed
+        )
+        self.rb_exact.pack(side="left", padx=(8, 0))
+        self.rb_similar = ttk.Radiobutton(
+            self.mode_row, text=_("Similar images"), value="similar", variable=self.mode_var, command=self._on_mode_changed
+        )
+        self.rb_similar.pack(side="left", padx=(12, 0))
+        # The note shown when the similar images cannot be searched.
+        self.lbl_no_pillow = ttk.Label(self.mode_row, text=_("(requires the Pillow library)"), style="Muted.TLabel")
+        if not sim.HAVE_PIL:
+            self.lbl_no_pillow.pack(side="left", padx=(8, 0))
+
         # filter row: label, combobox, custom extensions button and description
         # The frame of the filter row.
-        filter_row = ttk.Frame(self)
-        filter_row.pack(fill="x", padx=10, pady=(0, 5))
-        self.lbl_file_types = ttk.Label(filter_row, text=_("File types:"))
+        self.filter_row = ttk.Frame(self)
+        self.filter_row.pack(fill="x", padx=10, pady=(0, 5))
+        self.lbl_file_types = ttk.Label(self.filter_row, text=_("File types:"))
         self.lbl_file_types.pack(side="left")
         self.filter_combo = ttk.Combobox(
-            filter_row,
+            self.filter_row,
             textvariable=self.filter_var,
             state="readonly",
             width=22,
@@ -174,11 +216,11 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         self.filter_combo.pack(side="left", padx=(8, 8))
         self.filter_combo.bind("<<ComboboxSelected>>", self._on_filter_selected)
         self.btn_custom_filter = ttk.Button(
-            filter_row, text=_("Extensions…"), command=self._edit_custom_extensions
+            self.filter_row, text=_("Extensions…"), command=self._edit_custom_extensions
         )
         self.btn_custom_filter.pack(side="left")
         self.filter_detail_label = ttk.Label(
-            filter_row,
+            self.filter_row,
             textvariable=self.filter_detail_var,
             style="Muted.TLabel",
             wraplength=400,
@@ -187,8 +229,35 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         self.filter_detail_label.pack(side="left", padx=(10, 0), fill="x", expand=True)
         self.filter_detail_label.bind("<Configure>", self._on_filter_detail_configure)
 
+        # similarity row (shown only in the mode of the similar images): presets, slider and description
+        # The frame of the similarity row, not shown until the mode of the similar images is chosen.
+        self.sim_row = ttk.Frame(self)
+        self.lbl_similarity = ttk.Label(self.sim_row, text=_("Similarity:"))
+        self.lbl_similarity.pack(side="left")
+        # The buttons of the presets, as (key of the preset, button).
+        self.preset_buttons = []
+
+        # one button for each preset (key is the preset, bits its threshold)
+        for key, bits in sim.PRESETS:
+            btn = ttk.Button(self.sim_row, text=self._preset_label(key), command=lambda v=bits: self._set_threshold(v))
+            btn.pack(side="left", padx=(8, 0))
+            self.preset_buttons.append((key, btn))
+        self.scale = ttk.Scale(
+            self.sim_row,
+            from_=sim.THRESHOLD_MIN,
+            to=sim.THRESHOLD_MAX,
+            orient="horizontal",
+            variable=self.threshold_var,
+            command=self._on_threshold_move,
+        )
+        self.scale.pack(side="left", fill="x", expand=True, padx=12)
+        self.scale.bind("<ButtonRelease-1>", self._schedule_regroup)
+        self.scale.bind("<KeyRelease>", self._schedule_regroup)
+        self.lbl_threshold = ttk.Label(self.sim_row, textvariable=self.threshold_text_var, width=34)
+        self.lbl_threshold.pack(side="left")
+
         # hint on how to use the tree
-        self.lbl_hint = ttk.Label(self, text=_("Click a file to preview; double-click (or “Keep this file”) to keep or unkeep it; space bar or right-click to skip a group."), style="Muted.TLabel")
+        self.lbl_hint = ttk.Label(self, text=self._hint_text(), style="Muted.TLabel")
         self.lbl_hint.pack(anchor="w", padx=12)
 
         # paned area: tree of the groups on the left, preview panel on the right
@@ -202,16 +271,20 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
 
         # tree of the groups: columns, headings and tag of the group rows
         # The identifiers of the columns of the tree (the file name is in the column "#0").
-        cols = ("azione", "percorso", "dim")
+        cols = ("azione", "percorso", "dim", "res", "dist")
         self.tree = ttk.Treeview(mid, columns=cols, show="tree headings", selectmode="browse")
         self.tree.heading("#0", text=_("File"))
         self.tree.heading("azione", text=_("Action"))
         self.tree.heading("percorso", text=_("Folder"))
         self.tree.heading("dim", text=_("Size"))
+        self.tree.heading("res", text=_("Resolution"))
+        self.tree.heading("dist", text=_("Distance (bits)"))
         self.tree.column("#0", width=210, anchor="w")
         self.tree.column("azione", width=70, anchor="center", stretch=False)
         self.tree.column("percorso", width=300, anchor="w")
         self.tree.column("dim", width=90, anchor="e", stretch=False)
+        self.tree.column("res", width=100, anchor="e", stretch=False)
+        self.tree.column("dist", width=110, anchor="e", stretch=False)
         self.tree.tag_configure("group", font=self.font_bold)
 
         # scrollbars of the tree
@@ -255,6 +328,177 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         self.chk_copy_keep.pack(side="right", padx=(0, 16))
 
         self._update_buttons()
+
+    def _preset_label(self, key: str) -> str:
+        """
+        Function that gives the translated name of a preset of the threshold.
+
+        :param key: the key of the preset, one of those of sim.PRESETS.
+        :return: the name of the preset.
+        """
+
+
+        return {"almost_identical": _("Almost identical"), "similar": _("Similar"), "wide": _("Wide")}[key]
+
+    def _threshold(self) -> int:
+        """
+        Function that reads the threshold set with the slider.
+
+        :return: the threshold in bits, an integer inside the allowed range.
+        """
+
+
+        return max(sim.THRESHOLD_MIN, min(sim.THRESHOLD_MAX, int(round(self.threshold_var.get()))))
+
+    def _update_threshold_text(self) -> None:
+        """
+        Function that describes the threshold: bits, percentage and, if it is one of the presets, its name.
+        """
+
+
+        # The threshold in bits.
+        bits = self._threshold()
+        # The description of the threshold.
+        text = _("{bits} of {total} bits ({pct:.1f}%)").format(bits=bits, total=sim.HASH_BITS, pct=sim.percent(bits))
+
+        # add the name of the preset that has this threshold (key is the preset, value its threshold)
+        for key, value in sim.PRESETS:
+            if value == bits:
+                text += " — " + self._preset_label(key)
+        self.threshold_text_var.set(text)
+
+    def _on_threshold_move(self, _value: str | None = None) -> None:
+        """
+        Function that updates the description of the threshold while the slider moves: the groups are made again only
+        when it stops.
+
+        :param _value: the value given by the slider, not used.
+        """
+
+
+        self._update_threshold_text()
+
+    def _set_threshold(self, bits: int) -> None:
+        """
+        Function that sets the threshold from a preset and makes the groups again.
+
+        @note It does nothing while an operation is running.
+
+        :param bits: the threshold in bits.
+        """
+
+
+        if self.busy:
+            return
+        self.threshold_var.set(bits)
+        self._update_threshold_text()
+        self._schedule_regroup()
+
+    def _schedule_regroup(self, _event: tk.Event | None = None) -> None:
+        """
+        Function that saves the threshold and makes the groups again 300 ms after the last movement of the slider.
+
+        :param _event: the Tk event of the slider, not used, or None when called directly.
+        """
+
+
+        if self.busy:
+            return
+        self._persist_state()
+
+        # restart the wait if the slider moved again
+        if self._regroup_job is not None:
+            self.after_cancel(self._regroup_job)
+        self._regroup_job = self.after(300, self._regroup)
+
+    def _regroup(self) -> None:
+        """
+        Function that makes the groups of the similar images again with the new threshold, in a worker thread, without
+        reading any file.
+
+        The choices of the user are kept in the groups that did not change. It does nothing without a result of a
+        search, while an operation is running, or if the threshold is the one of the groups shown.
+        """
+
+
+        self._regroup_job = None
+
+        # nothing to do without a result, while busy, or if the threshold did not change
+        if self.busy or self.similar_result is None or self._threshold() == self._shown_threshold:
+            return
+        # The threshold, the criteria and the result to use.
+        threshold = self._threshold()
+        criteria = list(self.settings["keep_criteria"])
+        result = self.similar_result
+        self.status_var.set(_("Comparing images…"))
+        self._start_worker(
+            "regroup",
+            lambda: result.regroup(threshold, criteria, progress=self._progress_cb, cancel=self.cancel_flag.is_set),
+        )
+
+    def _scan_button_text(self) -> str:
+        """
+        Function that gives the text of the search button for the current mode.
+
+        :return: the translated text.
+        """
+
+
+        return _("Find similar images") if self.mode_var.get() == "similar" else _("Find duplicates")
+
+    def _idle_text(self) -> str:
+        """
+        Function that gives the text of the status line before a search, for the current mode.
+
+        :return: the translated text.
+        """
+
+
+        if self.mode_var.get() == "similar":
+            return _("Choose a folder and click “Find similar images”.")
+
+        return _("Choose a folder and click “Find duplicates”.")
+
+    def _sync_mode_ui(self) -> None:
+        """
+        Function that aligns the interface with the search mode: text of the search button, filter row or similarity row,
+        and columns of the tree.
+        """
+
+
+        # True in the mode of the similar images.
+        similar = self.mode_var.get() == "similar"
+        self.btn_scan.configure(text=self._scan_button_text())
+        self.tree.configure(
+            displaycolumns=("azione", "percorso", "dim", "res", "dist") if similar else ("azione", "percorso", "dim")
+        )
+
+        # the similar images ignore the filter of the file types (they search every image format): its row is hidden
+        # and replaced by the similarity row, both placed right below the mode row
+        if similar:
+            self.filter_row.pack_forget()
+            self.sim_row.pack(fill="x", padx=10, pady=(0, 5), after=self.mode_row)
+        else:
+            self.sim_row.pack_forget()
+            self.filter_row.pack(fill="x", padx=10, pady=(0, 5), after=self.mode_row)
+            self._sync_filter_ui()
+        self._update_threshold_text()
+        self._update_buttons()
+
+    def _on_mode_changed(self) -> None:
+        """
+        Function that handles the change of the search mode: the results are cleared and the choice is saved.
+
+        @note It does nothing while an operation is running.
+        """
+
+
+        if self.busy:
+            return
+        self._clear_results()
+        self._sync_mode_ui()
+        self.status_var.set(self._idle_text())
+        self._persist_state()
 
     def _sync_filter_ui(self) -> None:
         """
@@ -420,14 +664,25 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         # True when no operation is running.
         idle = not self.busy
 
+        # True in the mode of the identical files, the only one that uses the filter of the file types.
+        exact = self.mode_var.get() == "exact"
+
         # enable the inputs only when idle
         self.btn_browse.configure(state="normal" if idle else "disabled")
         self.btn_scan.configure(state="normal" if idle else "disabled")
         self.btn_undo.configure(state="normal" if idle else "disabled")
         self.btn_settings.configure(state="normal" if idle else "disabled")
         self.entry.configure(state="normal" if idle else "disabled")
-        self.filter_combo.configure(state="readonly" if idle else "disabled")
-        self.btn_custom_filter.configure(state="normal" if idle else "disabled")
+        self.filter_combo.configure(state="readonly" if idle and exact else "disabled")
+        self.btn_custom_filter.configure(state="normal" if idle and exact else "disabled")
+        self.rb_exact.configure(state="normal" if idle else "disabled")
+        self.rb_similar.configure(state="normal" if idle and sim.HAVE_PIL else "disabled")
+        # the threshold can be set before the first search: the groups are made again only if there is a result
+        self.scale.state(["!disabled"] if idle else ["disabled"])
+
+        # the buttons of the presets follow the slider (btn is the button being updated)
+        for __, btn in self.preset_buttons:
+            btn.configure(state="normal" if idle else "disabled")
         # apply only when idle and at least one group is not skipped, cancel only while busy
         self.btn_apply.configure(state="normal" if idle and any(not g["skip"] for g in self.groups) else "disabled")
         self.btn_cancel.configure(state="normal" if self.busy else "disabled")
@@ -465,10 +720,12 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
 
     def start_scan(self) -> None:
         """
-        Function that starts the search of the duplicates in the chosen folder, in a worker thread.
+        Function that starts the search in the chosen folder, in a worker thread: the identical files, or the similar
+        images if that mode is chosen.
 
         The folder and the filter are validated first; the excluded folders, the hidden files option and the name of
-        the destination folder come from the settings.
+        the destination folder come from the settings. The identical images are ordered with the criteria of the
+        settings, so that the first one is the best to keep.
         """
 
 
@@ -482,6 +739,11 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         self.root_dir = folder.resolve()
         self.folder_var.set(str(self.root_dir))
         self._persist_state()
+
+        # the similar images have their own search
+        if self.mode_var.get() == "similar":
+            self._start_similar()
+            return
 
         # The extensions to search, or None for all the files.
         extensions = self._selected_extensions()
@@ -503,18 +765,68 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         ignore_hidden = bool(self.settings.get("ignore_hidden", False))
         # The name of the destination folder.
         dest_name = self.settings.get("ignore_dir_name", core.IGNORE_DIR_NAME)
+        # The criteria that choose the file to keep among identical images.
+        criteria = list(self.settings["keep_criteria"])
+
+        # run the search in the worker thread (the groups of identical images are ordered there too, because it reads
+        # the dates of the files)
+        self._start_worker(
+            "scan",
+            lambda: order_exact_groups(
+                core.find_duplicates(
+                    self.root_dir,
+                    progress=self._progress_cb,
+                    cancel=self.cancel_flag.is_set,
+                    extensions=extensions,
+                    excluded_folders=excluded,
+                    ignore_hidden=ignore_hidden,
+                    ignore_dir_name=dest_name,
+                ),
+                criteria,
+                sim.image_extensions(),
+            ),
+        )
+
+    def _start_similar(self) -> None:
+        """
+        Function that starts the search of the similar images in the chosen folder, in a worker thread.
+
+        The fingerprints of the images are kept in a cache, so that a second search in the same folder is much faster.
+        The result is kept to make the groups again, without reading the files, when the threshold changes.
+        """
+
+
+        # the search needs Pillow
+        if not sim.HAVE_PIL:
+            messagebox.showerror(
+                _("DupeSweeper - duplicate files"), _("The search of similar images needs the Pillow library.")
+            )
+            return
+        self._clear_results()
+        self.status_var.set(_("Scanning images…"))
+
+        # The threshold, the criteria and the options of the scan.
+        threshold = self._threshold()
+        criteria = list(self.settings["keep_criteria"])
+        excluded = list(self.settings.get("excluded_folders", []))
+        ignore_hidden = bool(self.settings.get("ignore_hidden", False))
+        dest_name = self.settings.get("ignore_dir_name", core.IGNORE_DIR_NAME)
+        # The file of the cache of the images.
+        cache_file = similar_cache_path()
 
         # run the search in the worker thread
         self._start_worker(
-            "scan",
-            lambda: core.find_duplicates(
+            "similar",
+            lambda: sim.find_similar_images(
                 self.root_dir,
+                threshold,
+                criteria,
                 progress=self._progress_cb,
                 cancel=self.cancel_flag.is_set,
-                extensions=extensions,
                 excluded_folders=excluded,
                 ignore_hidden=ignore_hidden,
                 ignore_dir_name=dest_name,
+                cache_file=cache_file,
             ),
         )
 
@@ -524,7 +836,7 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         the user, in a worker thread.
 
         The duplicates are moved into the destination folder and, if the option is active, the kept files are copied
-        there too.
+        there too. Every operation is written in a journal, so that it can be undone.
         """
 
 
@@ -561,11 +873,10 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         # The confirmation message, with the right plural forms.
         msg = ngettext("{n_move} file will be moved to:\n{dest_path}\n", "{n_move} files will be moved to:\n{dest_path}\n", n_move).format(n_move=n_move, dest_path=self.root_dir / dest_name)
         if copy_keep:
-            msg += ngettext(
-                "and the {n_keep} kept file will also be copied there.\n",
-                "and the {n_keep} kept files will also be copied there.\n",
-                n_keep,
-            ).format(n_keep=n_keep)
+            msg += ngettext("and the {n_keep} kept file will also be copied there.\n", "and the {n_keep} kept files will also be copied there.\n", n_keep).format(n_keep=n_keep)
+        # warn that the files of the similar images are not identical
+        if self.mode_var.get() == "similar":
+            msg += _("\nThe files are similar, not identical: check every group before proceeding.\n")
         msg += _("\nProceed?")
 
         # ask for the confirmation
@@ -662,12 +973,13 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         The interface is put in the busy state: indeterminate progress bar and disabled buttons. The result is
         delivered as (kind, result), or as ("cancelled", None) or ("error", message).
 
-        :param kind: the kind of operation, "scan" or "apply", sent back with the result.
+        :param kind: the kind of operation: "scan", "similar", "regroup", "apply" or "undo", sent back with the result.
         :param fn: the function without arguments to run in the thread.
         """
 
 
         # put the interface in the busy state
+        self._worker_kind = kind
         self.cancel_flag.clear()
         self.busy = True
         self.progress.configure(mode="indeterminate")
@@ -695,7 +1007,7 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         Function that receives the progress from the core, in the worker thread, and forwards it to the interface
         through the queue.
 
-        :param stage: the stage reported by the core, one of "scan", "hash" and "apply".
+        :param stage: the stage reported by the core, one of "scan", "hash", "fingerprint", "group", "apply" and "undo".
         :param done: the number of items already processed.
         :param total: the total number of items to process.
         """
@@ -724,11 +1036,15 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         Function that handles a message of the worker thread, updating the interface.
 
         The "progress" messages update the progress bar and the status line; the other ones end the busy state and show
-        the groups found ("scan"), the outcome ("apply"), the cancellation ("cancelled") or the error ("error").
+        the groups found ("scan", "similar", "regroup"), the outcome ("apply", "undo"), the cancellation ("cancelled")
+        or the error ("error").
 
-        :param kind: the kind of message: "progress", "scan", "apply", "cancelled" or "error".
-        :param data: the data of the message: (stage, done, total) for the progress, the groups for "scan", (moved,
-            copied, errors) for "apply", the error text for "error", None for "cancelled".
+        :param kind: the kind of message: "progress", "scan", "similar", "regroup", "apply", "undo", "cancelled" or
+            "error".
+        :param data: the data of the message: (stage, done, total) for the progress, the groups of identical files for
+            "scan", the result of the search for "similar", the groups of similar images for "regroup", (moved, copied,
+            errors) for "apply", (restored, skipped, notes) for "undo", the error text for "error", None for
+            "cancelled".
         """
 
 
@@ -745,8 +1061,12 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
                     self.progress.configure(mode="determinate", maximum=max(total, 1))
                 self.progress.configure(maximum=max(total, 1), value=done)
                 # The text that describes the stage.
-                label = _("Computing hashes") if stage == "hash" else _("Moving")
-                # label = {"hash": _("Computing hashes"), "undo": _("Restoring")}.get(stage, _("Moving")) TODO
+                label = {
+                    "hash": _("Computing hashes"),
+                    "fingerprint": _("Analysing images"),
+                    "group": _("Comparing images"),
+                    "undo": _("Restoring"),
+                }.get(stage, _("Moving"))
                 self.status_var.set(f"{label}… {done}/{total}")
             return
 
@@ -756,6 +1076,13 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
         # show the outcome of the operation
         if kind == "scan":
             self._show_groups(data)
+        elif kind == "similar":
+            self.similar_result = data
+            self._shown_threshold = self._threshold()
+            self._show_similar(data.groups, [])
+        elif kind == "regroup":
+            self._shown_threshold = self._threshold()
+            self._show_similar(data, self.groups)
         elif kind == "apply":
             # The number of moved files, of copied files and the error messages, in this order.
             moved, copied, errors = data
@@ -801,8 +1128,14 @@ class App(AppearanceMixin, PreviewPanelMixin, ResultsMixin, tk.Tk):
                     msg + "\n" + _("Run a new search to see the current duplicates."),
                 )
         elif kind == "cancelled":
-            self._clear_results()
-            self.status_var.set(_("Operation cancelled."))
+            if self._worker_kind == "regroup":
+                # the groups shown are still valid: only the slider goes back to their threshold
+                self.threshold_var.set(self._shown_threshold)
+                self._update_threshold_text()
+                self.status_var.set(self._summary_text())
+            else:
+                self._clear_results()
+                self.status_var.set(_("Operation cancelled."))
         elif kind == "error":
             self.status_var.set(_("Error."))
             messagebox.showerror(_("DupeSweeper - duplicate files"), _("An error occurred:\n{err}").format(err=data))

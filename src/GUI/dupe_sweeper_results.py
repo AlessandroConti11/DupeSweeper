@@ -7,6 +7,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+import dupe_sweeper_similarity as sim
 from dupe_sweeper_i18n import _, ngettext
 from dupe_sweeper_utils import fmt_size, file_size
 
@@ -16,10 +17,13 @@ class ResultsMixin:
     Class that groups the methods of the main window that handle the results: the groups of duplicates and their
     tree, the file to keep in each group and the groups to skip.
 
-    Each group is a dictionary {"paths": list of the identical files, "keeps": set of the files to keep, "skip": True if the group is skipped}.
+    Each group is a dictionary {"paths": list of the files, "keeps": set of the files to keep, "skip": True if the
+    group is skipped}. The groups of similar images also have "distances" (the distance in bits of each file from the
+    first one) and "resolutions" (the size in pixels of each file, as text). In the tree the group rows have the
+    identifier "g<n>" and the file rows "g<n>:<i>".
 
     @note It is a mixin: it relies on the attributes created by the main window (groups, tree, busy, palette,
-    status_var) and on the methods _clear_preview and _update_buttons.
+    status_var, similar_result, _skipped_note) and on the methods _clear_preview and _update_buttons.
     """
 
 
@@ -30,6 +34,9 @@ class ResultsMixin:
 
 
         self.groups = []
+        # the result of the similar images and the note on the images not compared are not valid anymore
+        self.similar_result = None
+        self._skipped_note = ""
         self.tree.delete(*self.tree.get_children())
         self._clear_preview()
         self._update_buttons()
@@ -40,6 +47,8 @@ class ResultsMixin:
         """
 
 
+        # the files were moved: the result of the similar images cannot be used to make the groups again
+        self.similar_result = None
         # keep only the skipped groups, which were not touched by the plan
         self.groups = [g for g in self.groups if g["skip"]]
         self.tree.delete(*self.tree.get_children())
@@ -77,6 +86,66 @@ class ResultsMixin:
         self.status_var.set(self._summary_text())
         self._update_buttons()
 
+    def _show_similar(self, groups: list, previous: list[dict]) -> None:
+        """
+        Function that shows the groups of similar images.
+
+        The choices already made in the groups that did not change are kept, the other groups start from the proposal
+        of the search. If some choices of the user are lost because their group changed, the status line says it.
+
+        :param groups: the groups of similar images, as found by the search.
+        :param previous: the groups shown before, with the choices of the user, empty at the first search.
+        """
+
+
+        # The groups in the format of the window, and the number of the choices of the user that were lost.
+        self.groups, lost = sim.carry_over_choices(previous, groups)
+        # The fingerprints of the images, with their size in pixels.
+        fps = self.similar_result.fingerprints
+
+        # add the resolution of each file, shown in the tree (g is the group)
+        for g in self.groups:
+            g["resolutions"] = [f"{fps[p].width}×{fps[p].height}" if p in fps else "" for p in g["paths"]]
+        self._skipped_note = self._skipped_text(self.similar_result)
+        self.tree.delete(*self.tree.get_children())
+
+        # draw each group (n is the index of the group)
+        for n in range(len(self.groups)):
+            self._draw_group(n)
+        # The summary, or the note that nothing was found.
+        text = self._summary_text() if self.groups else _("No similar images found.") + self._skipped_note
+        # add the number of the choices that were lost, if any
+        if lost:
+            text += " " + ngettext(
+                "{n} choice was reset because its group changed.",
+                "{n} choices were reset because their groups changed.",
+                lost,
+            ).format(n=lost)
+        self.status_var.set(text)
+        self._update_buttons()
+
+    @staticmethod
+    def _skipped_text(result: "sim.SimilarResult") -> str:
+        """
+        Function that describes the images that were not compared.
+
+        :param result: the result of the search of the similar images.
+        :return: the text, with a leading space, or an empty string if all the images were compared.
+        """
+
+
+        # The number of the images that were not compared.
+        n = sum(result.skipped.values())
+
+        if not n:
+            return ""
+
+        return " " + ngettext(
+            "{n} image was not compared (too small, flat or unreadable).",
+            "{n} images were not compared (too small, flat or unreadable).",
+            n,
+        ).format(n=n)
+
     def _summary_text(self) -> str:
         """
         Function that builds the summary of the results shown in the status line.
@@ -93,8 +162,8 @@ class ResultsMixin:
         n_skip = len(self.groups) - len(active)
         # The number of duplicate files in the active groups, i.e. the files that will be moved.
         n_dups = sum(len(g["paths"]) - len(g["keeps"]) for g in active)
-        # The recoverable space of the active groups, in bytes.
-        saved = sum(file_size(g["paths"][0]) * (len(g["paths"]) - len(g["keeps"])) for g in active)
+        # The recoverable space of the active groups, in bytes: the size of the files that will be moved.
+        saved = sum(file_size(p) for g in active for p in g["paths"] if p not in g["keeps"])
         # The summary text.
         text = _("{groups}, {dups} (≈ {saved} recoverable).").format(
             groups=ngettext("{n} group", "{n} groups", len(active)).format(n=len(active)),
@@ -105,6 +174,9 @@ class ResultsMixin:
         # add the number of skipped groups, if any
         if n_skip:
             text += " " + ngettext("{n} group skipped.", "{n} groups skipped.", n_skip).format(n=n_skip)
+
+        # add the note on the images not compared, if any
+        text += self._skipped_note
 
         return text
 
@@ -124,10 +196,15 @@ class ResultsMixin:
         g = self.groups[n]
         # The identifier of the group row in the tree.
         gid = f"g{n}"
-        # The size of each file of the group, formatted.
-        size = fmt_size(file_size(g["paths"][0]))
+        # True if the group comes from the search of the similar images.
+        similar = "distances" in g
+        # The size shown in the group row: only for the identical files, which all have the same size.
+        group_size = "" if similar else fmt_size(file_size(g["paths"][0]))
         # The text of the group row.
-        group_text = ngettext("Group {n} — {count} identical file", "Group {n} — {count} identical files", len(g["paths"])).format(n=n + 1, count=len(g["paths"]))
+        if similar:
+            group_text = ngettext("Group {n} — {count} similar image", "Group {n} — {count} similar images", len(g["paths"])).format(n=n + 1, count=len(g["paths"]))
+        else:
+            group_text = ngettext("Group {n} — {count} identical file", "Group {n} — {count} identical files", len(g["paths"])).format(n=n + 1, count=len(g["paths"]))
 
         # mark the skipped groups
         if g["skip"]:
@@ -135,7 +212,7 @@ class ResultsMixin:
 
         # update the group row if it exists, otherwise create it
         if self.tree.exists(gid):
-            self.tree.item(gid, text=group_text, values=("", "", size))
+            self.tree.item(gid, text=group_text, values=("", "", group_size, "", ""))
             self.tree.delete(*self.tree.get_children(gid))
         else:
             self.tree.insert(
@@ -143,7 +220,7 @@ class ResultsMixin:
                 "end",
                 iid=gid,
                 text=group_text,
-                values=("", "", size),
+                values=("", "", group_size, "", ""),
                 open=True,
                 tags=("group",),
             )
@@ -157,15 +234,23 @@ class ResultsMixin:
                 action, tag = _("SKIP"), "skip"
             else:
                 action, tag = (_("KEEP"), "keep") if keep else (_("MOVE"), "move")
+            # The resolution and the distance from the first image, empty for the identical files.
+            resolution = distance = ""
+            if similar:
+                resolution = g["resolutions"][i]
+                # The distance of the file from the first one, in bits.
+                bits = g["distances"][i]
+                distance = _("reference") if i == 0 else f"{bits} ({sim.percent(bits):.1f}%)"
             self.tree.insert(
                 gid, "end", iid=f"{gid}:{i}", text=p.name,
-                values=(action, str(p.parent), size), tags=(tag,),
+                values=(action, str(p.parent), fmt_size(file_size(p)), resolution, distance), tags=(tag,),
             )
 
 
     def on_double_click(self, event: tk.Event) -> None:
         """
-        Function that handles the double click on the tree: the file under the mouse becomes the file to keep.
+        Function that handles the double click on the tree: the file under the mouse is added to the files to keep of its
+        group, or removed from them if it is already among them.
 
         @note It does nothing when an operation is running or when the row is not a file.
 
@@ -183,34 +268,13 @@ class ResultsMixin:
         gid, idx = iid.split(":")
         self._toggle_keep(int(gid[1:]), int(idx))
 
-    def _set_keep(self, n: int, i: int) -> None:
-        """
-        Function that sets the file to keep in a group.
-
-        The group is included again if it was skipped, drawn again, and the file is selected in the tree.
-
-        :param n: the index of the group.
-        :param i: the position of the file to keep in the group.
-        """
-
-
-        # The group to update.
-        g = self.groups[n]
-        g["keeps"] = {g["paths"][i]}
-        # choosing the file to keep includes the group again
-        g["skip"] = False
-        self._draw_group(n)
-        self.tree.selection_set(f"g{n}:{i}")
-        self.status_var.set(self._summary_text())
-        self._update_buttons()
-
     def _toggle_keep(self, n: int, i: int) -> None:
         """
         Function that adds a file to the files to keep of a group, or removes it if it is already among them.
 
         If the group was skipped, it is included again and the file becomes the only one to keep. A group must always
-        keep at least one file and move at least one file: a change that would break this rule is refused and the
-        status line explains why.
+        keep at least one file and move at least one file: the last file kept cannot be removed, and a change that would
+        keep every file makes the file the only one kept.
 
         :param n: the index of the group.
         :param i: the position of the file in the group.
@@ -240,6 +304,27 @@ class ResultsMixin:
                 return
             g["keeps"].add(path)
 
+        self._draw_group(n)
+        self.tree.selection_set(f"g{n}:{i}")
+        self.status_var.set(self._summary_text())
+        self._update_buttons()
+
+    def _set_keep(self, n: int, i: int) -> None:
+        """
+        Function that sets a file as the only one to keep in a group.
+
+        The group is included again if it was skipped, drawn again, and the file is selected in the tree.
+
+        :param n: the index of the group.
+        :param i: the position of the file to keep in the group.
+        """
+
+
+        # The group to update.
+        g = self.groups[n]
+        g["keeps"] = {g["paths"][i]}
+        # choosing the file to keep includes the group again
+        g["skip"] = False
         self._draw_group(n)
         self.tree.selection_set(f"g{n}:{i}")
         self.status_var.set(self._summary_text())

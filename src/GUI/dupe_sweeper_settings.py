@@ -9,8 +9,11 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 import dupe_sweeper_core as core
+from dupe_sweeper_cache import cache_path
+from dupe_sweeper_criteria import DEFAULT_CRITERIA, normalize_criteria
 from dupe_sweeper_paths import _app_base_dir
 from dupe_sweeper_i18n import _LANG_CODE_RE, _
+from dupe_sweeper_similarity import THRESHOLD_MAX, THRESHOLD_MIN
 from dupe_sweeper_theme import clamp_font_scale
 
 
@@ -26,6 +29,9 @@ DEFAULT_SETTINGS = {
     "last_folder": "", # the last folder chosen for the search
     "last_filter_key": "all", # the key of the last file type filter used ("custom" for the custom one)
     "custom_extensions": [], # the extensions of the custom filter
+    "keep_criteria": list(DEFAULT_CRITERIA), # the criteria that choose the image to keep, from the most important
+    "similar_threshold": 15, # the last threshold of the search of the similar images, in bits out of 256
+    "last_search_mode": "exact", # the last search mode used: "exact" (identical files) | "similar" (similar images)
 }
 
 
@@ -63,13 +69,27 @@ def _settings_path() -> Path:
     return cfg_dir / "DupeSweeper_settings.json"
 
 
+def similar_cache_path() -> Path:
+    """
+    Function that chooses the path of the file of the cache of the similar images.
+
+    The file is in the same folder as the settings file.
+
+    :return: the path of the file of the cache.
+    """
+
+
+    return cache_path(_settings_path().parent)
+
+
 def load_settings() -> dict:
     """
     Function that loads the settings from the settings file.
 
     The settings start from the default ones. A value read from the file is used only if its key is known and its type
     is the same as the type of the default value. Then the values are checked: an invalid language or theme becomes
-    "system", the name of the destination folder is cleaned and the font scale is limited to the allowed range.
+    "system", the name of the destination folder is cleaned, the font scale and the threshold of the similar images are
+    limited to the allowed range, the criteria are cleaned and an invalid search mode becomes "exact".
 
     @note A missing, unreadable or invalid file is ignored and the default settings are returned.
 
@@ -81,6 +101,7 @@ def load_settings() -> dict:
     data = dict(DEFAULT_SETTINGS)
     data["excluded_folders"] = list(DEFAULT_SETTINGS["excluded_folders"])
     data["custom_extensions"] = list(DEFAULT_SETTINGS["custom_extensions"])
+    data["keep_criteria"] = list(DEFAULT_SETTINGS["keep_criteria"])
     # The path of the settings file.
     path = _settings_path()
 
@@ -104,6 +125,10 @@ def load_settings() -> dict:
         data["theme"] = "system"
     data["ignore_dir_name"] = core.sanitize_ignore_dir_name(data["ignore_dir_name"])
     data["font_scale"] = clamp_font_scale(data["font_scale"])
+    data["keep_criteria"] = normalize_criteria(data["keep_criteria"])
+    data["similar_threshold"] = max(THRESHOLD_MIN, min(THRESHOLD_MAX, data["similar_threshold"]))
+    if data["last_search_mode"] not in {"exact", "similar"}:
+        data["last_search_mode"] = "exact"
 
     return data
 

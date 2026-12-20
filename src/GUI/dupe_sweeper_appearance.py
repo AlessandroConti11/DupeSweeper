@@ -74,6 +74,29 @@ class AppearanceMixin:
         ]
 
 
+    def _hint_text(self) -> str:
+        """
+        Function that gives the text of the hint on how to use the tree, the same in the window and in its refresh.
+
+        :return: the translated text.
+        """
+
+
+        return _("Click a file to preview; double-click (or “Keep / unkeep this file”) to keep or unkeep it; space bar or right-click to skip a group.")
+
+    def _keep_button_text(self) -> str:
+        """
+        Function that gives the text of the button of the preview that keeps or unkeeps the selected file.
+
+        @note It has to be used also when the button is built, so that the text does not change after the refresh.
+
+        :return: the translated text.
+        """
+
+
+        return _("Keep / unkeep this file")
+
+
     def _init_fonts(self) -> None:
         """
         Function that stores the system sizes of the fonts and applies the saved scale.
@@ -137,12 +160,13 @@ class AppearanceMixin:
         self.style.configure("Treeview", rowheight=max(round(20 * scale), linespace + 2))
         # Checkbox, arrows and scrollbar of the "clam" theme have a fixed size (10 and 14 px at 100%).
         self.style.configure("TCheckbutton", indicatorsize=max(8, round(10 * scale)))
+        self.style.configure("TRadiobutton", indicatorsize=max(8, round(10 * scale)))
         self.style.configure("TScrollbar", arrowsize=max(10, round(14 * scale)))
         self.style.configure("TCombobox", arrowsize=max(10, round(14 * scale)))
 
         # resize the columns of the tree by the ratio of the scales (col is the column identifier)
         if ratio and abs(ratio - 1) > 1e-9:
-            for col in ("#0", "azione", "percorso", "dim"):
+            for col in ("#0", "azione", "percorso", "dim", "res", "dist"):
                 # The current width of the column.
                 width = int(self.tree.column(col, "width"))
                 self.tree.column(col, width=max(40, int(width * ratio)))
@@ -344,6 +368,9 @@ class AppearanceMixin:
         # checkbuttons, paned windows and progress bars
         self.style.configure("TCheckbutton", background=p["bg"], foreground=p["fg"])
         self.style.map("TCheckbutton", background=[("active", p["bg"])])
+        self.style.configure("TRadiobutton", background=p["bg"], foreground=p["fg"])
+        self.style.map("TRadiobutton", background=[("active", p["bg"])])
+        self.style.configure("TScale", background=p["bg"], troughcolor=p["surface"], bordercolor=p["border"])
         self.style.configure("TPanedwindow", background=p["bg"])
         self.style.configure("Sash", sashthick=5, background=p["border"])
         self.style.configure(
@@ -383,7 +410,7 @@ class AppearanceMixin:
         )
 
 
-    def apply_settings(self, updated: dict) -> None:
+    def apply_settings(self, updated: dict) -> str | None:
         """
         Function that applies the updated settings to the interface and saves the state.
 
@@ -391,6 +418,7 @@ class AppearanceMixin:
         if the user had not changed it from the previous default.
 
         :param updated: the settings that changed, with their new values.
+        :return: None if the settings were saved, the message of the writing error otherwise.
         """
 
 
@@ -408,16 +436,20 @@ class AppearanceMixin:
         self._refresh_texts()
         return self._persist_state()
 
-    def _persist_state(self) -> None:
+    def _persist_state(self) -> str | None:
         """
-        Function that stores in the settings the state of the window (folder, filter and custom extensions) and saves
-        them.
+        Function that stores in the settings the state of the window (folder, filter, custom extensions, search mode
+        and threshold of the similar images) and saves them.
+
+        :return: None if the settings were saved, the message of the writing error otherwise.
         """
 
 
         self.settings["last_folder"] = self.folder_var.get().strip()
         self.settings["last_filter_key"] = self.current_filter_key
         self.settings["custom_extensions"] = sorted(self.custom_extensions)
+        self.settings["last_search_mode"] = self.mode_var.get()
+        self.settings["similar_threshold"] = self._threshold()
         return save_settings(self.settings)
 
 
@@ -436,22 +468,31 @@ class AppearanceMixin:
         self.title(_("DupeSweeper - duplicate files"))
         self.lbl_folder.configure(text=_("Folder:"))
         self.btn_browse.configure(text=_("Browse…"))
-        self.btn_scan.configure(text=_("Find duplicates"))
         self.btn_undo.configure(text=_("Undo last operation"))
         self.btn_settings.configure(text=_("Settings…"))
+        self.lbl_mode.configure(text=_("Search for:"))
+        self.rb_exact.configure(text=_("Identical files"))
+        self.rb_similar.configure(text=_("Similar images"))
+        self.lbl_no_pillow.configure(text=_("(requires the Pillow library)"))
         self.lbl_file_types.configure(text=_("File types:"))
         self.btn_custom_filter.configure(text=_("Extensions…"))
-        self.lbl_hint.configure(text=_("Click a file to preview; double-click (or “Keep this file”) to mark it as the one to keep; space bar or right-click to skip a group.")) #TODO _build_ui
+        self.lbl_similarity.configure(text=_("Similarity:"))
+        # the presets of the threshold (key is the preset, btn its button)
+        for key, btn in self.preset_buttons:
+            btn.configure(text=self._preset_label(key))
+        self.lbl_hint.configure(text=self._hint_text())
 
         # headings of the tree
         self.tree.heading("#0", text=_("File"))
         self.tree.heading("azione", text=_("Action"))
         self.tree.heading("percorso", text=_("Folder"))
         self.tree.heading("dim", text=_("Size"))
+        self.tree.heading("res", text=_("Resolution"))
+        self.tree.heading("dist", text=_("Distance (bits)"))
 
         # texts of the preview panel
         self.pv_box_frame.configure(text=_("Preview"))
-        self.btn_keep.configure(text=_("Keep this file")) #TODO _build_preview
+        self.btn_keep.configure(text=self._keep_button_text())
         self.btn_open.configure(text=_("Open"))
         self.btn_folder.configure(text=_("Show in folder"))
 
@@ -460,7 +501,9 @@ class AppearanceMixin:
         self.btn_cancel.configure(text=_("Cancel"))
         self.btn_apply.configure(text=_("Apply (move to {dest})").format(dest=dest))
 
+        # the filter and the search mode set again their own texts, including the one of the search button
         self._sync_filter_ui()
+        self._sync_mode_ui()
 
         # redraw the groups and update the status line
         if self.groups:
@@ -469,7 +512,7 @@ class AppearanceMixin:
                 self._draw_group(n)
             self.status_var.set(self._summary_text())
         elif not self.busy:
-            self.status_var.set(_("Choose a folder and click “Find duplicates”."))
+            self.status_var.set(self._idle_text())
 
         # show again the preview in the new language
         if self._pv_path is None:
