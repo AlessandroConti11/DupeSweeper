@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-18 12:33+0100\n"
+"POT-Creation-Date: 2026-12-20 15:23+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -44,6 +44,14 @@ msgstr ""
 msgid "Custom"
 msgstr ""
 
+msgid ""
+"Click a file to preview; double-click (or “Keep / unkeep this file”) to "
+"keep or unkeep it; space bar or right-click to skip a group."
+msgstr ""
+
+msgid "Keep / unkeep this file"
+msgstr ""
+
 msgid "DupeSweeper - duplicate files"
 msgstr ""
 
@@ -53,13 +61,22 @@ msgstr ""
 msgid "Browse…"
 msgstr ""
 
-msgid "Find duplicates"
-msgstr ""
-
 msgid "Undo last operation"
 msgstr ""
 
 msgid "Settings…"
+msgstr ""
+
+msgid "Search for:"
+msgstr ""
+
+msgid "Identical files"
+msgstr ""
+
+msgid "Similar images"
+msgstr ""
+
+msgid "(requires the Pillow library)"
 msgstr ""
 
 msgid "File types:"
@@ -68,9 +85,7 @@ msgstr ""
 msgid "Extensions…"
 msgstr ""
 
-msgid ""
-"Click a file to preview; double-click (or “Keep this file”) to mark it as"
-" the one to keep; space bar or right-click to skip a group."
+msgid "Similarity:"
 msgstr ""
 
 msgid "File"
@@ -85,10 +100,13 @@ msgstr ""
 msgid "Size"
 msgstr ""
 
-msgid "Preview"
+msgid "Resolution"
 msgstr ""
 
-msgid "Keep this file"
+msgid "Distance (bits)"
+msgstr ""
+
+msgid "Preview"
 msgstr ""
 
 msgid "Open"
@@ -106,15 +124,34 @@ msgstr ""
 msgid "Apply (move to {dest})"
 msgstr ""
 
-msgid "Choose a folder and click “Find duplicates”."
-msgstr ""
-
 msgid "DupeSweeper"
 msgstr ""
 
-msgid ""
-"Click a file to preview; double-click (or “Keep this file”) to keep or "
-"unkeep it; space bar or right-click to skip a group."
+msgid "Almost identical"
+msgstr ""
+
+msgid "Similar"
+msgstr ""
+
+msgid "Wide"
+msgstr ""
+
+msgid "{bits} of {total} bits ({pct:.1f}%)"
+msgstr ""
+
+msgid "Comparing images…"
+msgstr ""
+
+msgid "Find similar images"
+msgstr ""
+
+msgid "Find duplicates"
+msgstr ""
+
+msgid "Choose a folder and click “Find similar images”."
+msgstr ""
+
+msgid "Choose a folder and click “Find duplicates”."
 msgstr ""
 
 msgid "{name} ({count}): {exts}"
@@ -143,6 +180,12 @@ msgstr ""
 msgid "Scanning ({filter})…"
 msgstr ""
 
+msgid "The search of similar images needs the Pillow library."
+msgstr ""
+
+msgid "Scanning images…"
+msgstr ""
+
 msgid ""
 "{n_move} file will be moved to:\n"
 "{dest_path}\n"
@@ -156,6 +199,12 @@ msgid "and the {n_keep} kept file will also be copied there.\n"
 msgid_plural "and the {n_keep} kept files will also be copied there.\n"
 msgstr[0] ""
 msgstr[1] ""
+
+msgid ""
+"\n"
+"The files are similar, not identical: check every group before "
+"proceeding.\n"
+msgstr ""
 
 msgid ""
 "\n"
@@ -193,6 +242,15 @@ msgid "Scanning… {done} files checked"
 msgstr ""
 
 msgid "Computing hashes"
+msgstr ""
+
+msgid "Analysing images"
+msgstr ""
+
+msgid "Comparing images"
+msgstr ""
+
+msgid "Restoring"
 msgstr ""
 
 msgid "Moving"
@@ -243,6 +301,9 @@ msgstr ""
 #. language (e.g. "Italiano").
 msgctxt "Name of this language"
 msgid "English"
+msgstr ""
+
+msgid "Keep this file"
 msgstr ""
 
 msgid "No file selected"
@@ -412,6 +473,19 @@ msgstr ""
 msgid "No duplicate files found."
 msgstr ""
 
+msgid "No similar images found."
+msgstr ""
+
+msgid "{n} choice was reset because its group changed."
+msgid_plural "{n} choices were reset because their groups changed."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "{n} image was not compared (too small, flat or unreadable)."
+msgid_plural "{n} images were not compared (too small, flat or unreadable)."
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "{groups}, {dups} (≈ {saved} recoverable)."
 msgstr ""
 
@@ -427,6 +501,11 @@ msgstr[1] ""
 
 msgid "{n} group skipped."
 msgid_plural "{n} groups skipped."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Group {n} — {count} similar image"
+msgid_plural "Group {n} — {count} similar images"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -447,12 +526,10 @@ msgstr ""
 msgid "MOVE"
 msgstr ""
 
-msgid "Each group must keep at least one file."
+msgid "reference"
 msgstr ""
 
-msgid ""
-"At least one file of the group must be moved: skip the group to leave it "
-"untouched."
+msgid "Each group must keep at least one file."
 msgstr ""
 
 msgid "Include group"
@@ -509,6 +586,42 @@ msgid "Check “Also copy kept file” by default"
 msgstr ""
 
 msgid "Destination folder name:"
+msgstr ""
+
+msgid "Highest resolution"
+msgstr ""
+
+msgid "With metadata (EXIF)"
+msgstr ""
+
+msgid "Heaviest file (same format only)"
+msgstr ""
+
+msgid "Oldest (date of the shot or of the file)"
+msgstr ""
+
+msgid "Image to keep in each group, in order of importance:"
+msgstr ""
+
+msgid "Up"
+msgstr ""
+
+msgid "Down"
+msgstr ""
+
+msgid "Clear cache"
+msgstr ""
+
+msgid "Cache of the images: {size}"
+msgstr ""
+
+msgid "Cache of the images: empty"
+msgstr ""
+
+msgid "Delete the cache? The next search of similar images will be slower."
+msgstr ""
+
+msgid "The cache could not be deleted."
 msgstr ""
 
 msgid "Automatically excluded folders"

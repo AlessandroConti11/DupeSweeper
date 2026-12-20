@@ -1,9 +1,9 @@
-# Italian translations for Dedupe.
+# Italian translations for DupeSweeper.
 msgid ""
 msgstr ""
-"Project-Id-Version:  Dedupe\n"
+"Project-Id-Version:  DupeSweeper\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-18 12:33+0100\n"
+"POT-Creation-Date: 2026-12-20 15:23+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: it\n"
@@ -41,6 +41,17 @@ msgstr "Archivi"
 msgid "Custom"
 msgstr "Personalizzato"
 
+msgid ""
+"Click a file to preview; double-click (or “Keep / unkeep this file”) to "
+"keep or unkeep it; space bar or right-click to skip a group."
+msgstr ""
+"Clic su un file per l'anteprima; doppio clic (o \"Mantieni questo file\")"
+" per conservarlo o eliminarlo; barra spaziatrice o fai clic con il "
+"pulsante destro del mouse per saltare un gruppo."
+
+msgid "Keep / unkeep this file"
+msgstr "Tieni questo file"
+
 msgid "DupeSweeper - duplicate files"
 msgstr "DupeSweeper - file duplicati"
 
@@ -50,14 +61,23 @@ msgstr "Cartella:"
 msgid "Browse…"
 msgstr "Sfoglia…"
 
-msgid "Find duplicates"
-msgstr "Cerca duplicati"
-
 msgid "Undo last operation"
 msgstr "Annulla l'ultima operazione"
 
 msgid "Settings…"
 msgstr "Impostazioni…"
+
+msgid "Search for:"
+msgstr "Cerca:"
+
+msgid "Identical files"
+msgstr "File identici"
+
+msgid "Similar images"
+msgstr "Immagini simili"
+
+msgid "(requires the Pillow library)"
+msgstr "(richiede la libreria Pillow)"
 
 msgid "File types:"
 msgstr "Tipi di file:"
@@ -65,14 +85,8 @@ msgstr "Tipi di file:"
 msgid "Extensions…"
 msgstr "Estensioni…"
 
-#, fuzzy
-msgid ""
-"Click a file to preview; double-click (or “Keep this file”) to mark it as"
-" the one to keep; space bar or right-click to skip a group."
-msgstr ""
-"Clic su un file per l'anteprima; doppio clic (o \"Mantieni questo file\")"
-" per conservarlo o eliminarlo; barra spaziatrice o fai clic con il "
-"pulsante destro del mouse per saltare un gruppo."
+msgid "Similarity:"
+msgstr "Somiglianza:"
 
 msgid "File"
 msgstr "File"
@@ -86,11 +100,14 @@ msgstr "Cartella"
 msgid "Size"
 msgstr "Dimensione"
 
+msgid "Resolution"
+msgstr "Risoluzione"
+
+msgid "Distance (bits)"
+msgstr "Distanza (bits)"
+
 msgid "Preview"
 msgstr "Anteprima"
-
-msgid "Keep this file"
-msgstr "Tieni questo file"
 
 msgid "Open"
 msgstr "Apri"
@@ -109,19 +126,35 @@ msgstr "Annulla"
 msgid "Apply (move to {dest})"
 msgstr "Applica (sposta in {dest})"
 
-msgid "Choose a folder and click “Find duplicates”."
-msgstr "Scegli una cartella e premi “Cerca duplicati”."
-
 msgid "DupeSweeper"
 msgstr "DupeSweeper"
 
-msgid ""
-"Click a file to preview; double-click (or “Keep this file”) to keep or "
-"unkeep it; space bar or right-click to skip a group."
-msgstr ""
-"Clic su un file per l'anteprima; doppio clic (o \"Mantieni questo file\")"
-" per conservarlo o eliminarlo; barra spaziatrice o fai clic con il "
-"pulsante destro del mouse per saltare un gruppo."
+msgid "Almost identical"
+msgstr "Quasi identici"
+
+msgid "Similar"
+msgstr "Simili"
+
+msgid "Wide"
+msgstr "Ampio"
+
+msgid "{bits} of {total} bits ({pct:.1f}%)"
+msgstr "{bits} su {total} bit ({pct:.1f}%)"
+
+msgid "Comparing images…"
+msgstr "Calcolo impronte"
+
+msgid "Find similar images"
+msgstr "Trova immagini simili"
+
+msgid "Find duplicates"
+msgstr "Cerca duplicati"
+
+msgid "Choose a folder and click “Find similar images”."
+msgstr "Scegli una cartella e premi “Cerca duplicati”."
+
+msgid "Choose a folder and click “Find duplicates”."
+msgstr "Scegli una cartella e premi “Cerca duplicati”."
 
 #, python-brace-format
 msgid "{name} ({count}): {exts}"
@@ -153,6 +186,12 @@ msgstr "Il filtro personalizzato non contiene estensioni."
 msgid "Scanning ({filter})…"
 msgstr "Scansione in corso ({filter})…"
 
+msgid "The search of similar images needs the Pillow library."
+msgstr "La ricerca di immagini simili richiede la libreria Pillow."
+
+msgid "Scanning images…"
+msgstr "Scansione in corso…"
+
 #, python-brace-format
 msgid ""
 "{n_move} file will be moved to:\n"
@@ -172,6 +211,15 @@ msgid "and the {n_keep} kept file will also be copied there.\n"
 msgid_plural "and the {n_keep} kept files will also be copied there.\n"
 msgstr[0] "e anche il file tenuto ({n_keep}) verrà copiato lì.\n"
 msgstr[1] "e anche i {n_keep} file tenuti verranno copiati lì.\n"
+
+msgid ""
+"\n"
+"The files are similar, not identical: check every group before "
+"proceeding.\n"
+msgstr ""
+"\n"
+"I file sono simili, ma non identici: controlla ogni gruppo prima di "
+"procedere.\n"
 
 msgid ""
 "\n"
@@ -216,6 +264,15 @@ msgstr "Scansione… {done} file esaminati"
 
 msgid "Computing hashes"
 msgstr "Calcolo impronte"
+
+msgid "Analysing images"
+msgstr "Analisi delle immagini"
+
+msgid "Comparing images"
+msgstr "Calcolo impronte"
+
+msgid "Restoring"
+msgstr "Ripristino in corso…"
 
 msgid "Moving"
 msgstr "Spostamento"
@@ -276,6 +333,9 @@ msgstr ""
 msgctxt "Name of this language"
 msgid "English"
 msgstr "Italiano"
+
+msgid "Keep this file"
+msgstr "Tieni questo file"
 
 msgid "No file selected"
 msgstr "Nessun file selezionato"
@@ -490,6 +550,23 @@ msgstr "Nessun dettaglio disponibile."
 msgid "No duplicate files found."
 msgstr "Nessun file duplicato trovato."
 
+msgid "No similar images found."
+msgstr "Nessun file duplicato trovato."
+
+msgid "{n} choice was reset because its group changed."
+msgid_plural "{n} choices were reset because their groups changed."
+msgstr[0] "Una scelta è stata azzerata perché il suo gruppo è cambiato."
+msgstr[1] "{n} scelte sono state azzerate perché i loro gruppi sono cambiati."
+
+msgid "{n} image was not compared (too small, flat or unreadable)."
+msgid_plural "{n} images were not compared (too small, flat or unreadable)."
+msgstr[0] ""
+"Una immagine non è stata confrontata (troppo piccola, piatta o "
+"illeggibile)."
+msgstr[1] ""
+"{n} immagini non sono state confrontate (troppo piccole, piatte o "
+"illeggibili)."
+
 #, python-brace-format
 msgid "{groups}, {dups} (≈ {saved} recoverable)."
 msgstr "{groups}, {dups} (≈ {saved} recuperabili)."
@@ -512,6 +589,11 @@ msgid_plural "{n} groups skipped."
 msgstr[0] "{n} gruppo ignorato."
 msgstr[1] "{n} gruppi ignorati."
 
+msgid "Group {n} — {count} similar image"
+msgid_plural "Group {n} — {count} similar images"
+msgstr[0] "Gruppo {n} — {count} file uguale"
+msgstr[1] "Gruppo {n} — {count} file uguali"
+
 #, python-brace-format
 msgid "Group {n} — {count} identical file"
 msgid_plural "Group {n} — {count} identical files"
@@ -530,15 +612,11 @@ msgstr "TIENI"
 msgid "MOVE"
 msgstr "SPOSTA"
 
+msgid "reference"
+msgstr "riferimento"
+
 msgid "Each group must keep at least one file."
 msgstr "Ogni gruppo deve conservare almeno un file."
-
-msgid ""
-"At least one file of the group must be moved: skip the group to leave it "
-"untouched."
-msgstr ""
-"È necessario spostare almeno un file del gruppo: per lasciare il gruppo "
-"invariato, saltarlo."
 
 msgid "Include group"
 msgstr "Includi gruppo"
@@ -595,6 +673,44 @@ msgstr "Spunta di default “Copia anche il file tenuto”"
 
 msgid "Destination folder name:"
 msgstr "Nome cartella di destinazione:"
+
+msgid "Highest resolution"
+msgstr "Massima risoluzione"
+
+msgid "With metadata (EXIF)"
+msgstr "Con metadati (EXIF)"
+
+msgid "Heaviest file (same format only)"
+msgstr "Il file più pesante (solo dello stesso formato)"
+
+msgid "Oldest (date of the shot or of the file)"
+msgstr "Il più vecchio (data dello scatto o del file)"
+
+msgid "Image to keep in each group, in order of importance:"
+msgstr "Immagine da conservare in ciascun gruppo, in ordine di importanza:"
+
+msgid "Up"
+msgstr "Su"
+
+msgid "Down"
+msgstr "Giu"
+
+msgid "Clear cache"
+msgstr "Svuota la cache"
+
+msgid "Cache of the images: {size}"
+msgstr "Cache delle immagini: {size}"
+
+msgid "Cache of the images: empty"
+msgstr "Cache delle immagini: vuota"
+
+msgid "Delete the cache? The next search of similar images will be slower."
+msgstr ""
+"Cancellare la cache? La prossima ricerca di immagini simili risulterà più"
+" lenta."
+
+msgid "The cache could not be deleted."
+msgstr "La cache non può essere eliminata"
 
 msgid "Automatically excluded folders"
 msgstr "Cartelle escluse automaticamente"
