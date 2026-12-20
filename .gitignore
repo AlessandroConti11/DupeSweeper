@@ -5,6 +5,7 @@ DupeSweeper_settings.json
 *.AppImage
 *.DirIcon
 *.log
+*.sqlite
 
 __pycache__/
 build/
