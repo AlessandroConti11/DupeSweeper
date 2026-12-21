@@ -1,6 +1,6 @@
 # DupeSweeper
 
-**Find duplicate files and clean them up safely.**
+**Find duplicate files and similar images, and clean them up safely.**
 
 ![Version](https://img.shields.io/github/v/release/AlessandroConti11/DupeSweeper?cacheSeconds=60)
 ![License](https://img.shields.io/github/license/AlessandroConti11/DupeSweeper?cacheSeconds=60)
@@ -8,15 +8,18 @@
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 
 <p align="center">
-  <img src="assets/screenshot.png" alt="DupeSweeper main window" width="800">
+  <img src="assets/screenshot-exact.png" alt="DupeSweeper: identical files" width="800">
+  <img src="assets/screenshot-similar.png" alt="DupeSweeper: similar images" width="800">
 </p>
 
 
 ## What is DupeSweeper
 
 DupeSweeper scans a folder, finds the files that are exactly the same, and lets
-you decide which copy to keep. The duplicates are moved away, not deleted, so you
-can always check them before getting rid of them for good.
+you decide which copy to keep. It can also find **similar images** (resized,
+recompressed, turned or saved in another format). The duplicates are moved away,
+not deleted, so you can always check them before getting rid of them for good,
+and the last operation can be undone.
 
 It comes in two versions that share the same engine: a **graphical interface** for
 everyday use and a **command line** version for the terminal.
@@ -27,12 +30,20 @@ everyday use and a **command line** version for the terminal.
 - Finds duplicates by **content**, not by name: two files are duplicates only if
   they are really identical.
 - Fast on large folders: it reads the whole file only when it is needed.
+- **Similar images** (graphical interface): finds pictures that look the same even
+  if they were resized, recompressed, saved in another format, turned by 90, 180
+  or 270 degrees or, optionally, mirrored. A slider sets how similar they must be,
+  and the groups update at once.
+- The image to keep is proposed automatically, with criteria you can order:
+  resolution, metadata, weight and oldest.
+- A **cache** makes the second search of images in the same folder much faster.
 - **Filters**: search only some file types, exclude folders, ignore hidden files.
 - **Preview** of the selected file in the graphical interface.
-- You choose **which file to keep** in each group of duplicates, and you can
+- You choose **which files to keep** in each group (one or more), and you can
   **skip a group** to leave it untouched.
-- Duplicates are **moved to a folder**, optionally copying there the file you keep,
+- Duplicates are **moved to a folder**, optionally copying there the files you keep,
   so nothing is lost by mistake.
+- **Undo** of the last operation: the moved files go back to their place.
 - Progress bar and a **cancel** button for long operations.
 - Customizable appearance: themes and text size.
 - Translated interface (see [Supported languages](#supported-languages)).
@@ -82,14 +93,16 @@ the package is `libfuse2t64`). To have it in the applications menu use
 ### From source
 
 Requirements: Python 3.10 or newer with Tkinter (on Debian/Ubuntu: `sudo apt
-install python3-tk`).
+install python3-tk`). The [Pillow](https://python-pillow.org/) library, installed
+by the command below, is needed for the preview and for the search of similar
+images.
 
 ```
 git clone https://github.com/AlessandroConti11/DupeSweeper.git
 cd DupeSweeper
 python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 python3 -m babel.messages.frontend compile -d locale -D dupe_sweeper
 ```
 
@@ -105,11 +118,37 @@ python3 src/GUI/dupe_sweeper_gui.py
 
 (or open DupeSweeper from the menu if you installed it).
 
-1. Choose the folder to scan.
+1. Choose the folder to scan and what to search for: **identical files** or
+   **similar images**.
 2. Start the search and wait: you can cancel it at any time.
-3. For each group of duplicates, check the preview and choose the file to keep.
-   Skip the groups you want to leave as they are.
+3. For each group, check the preview and choose the files to keep (a double click
+   adds a file to the ones kept, or removes it). Skip the groups you want to leave
+   as they are. For similar images, use a preset or move the slider to be stricter
+   or looser: the groups update at once and your choices are kept where the group
+   did not change.
 4. Apply: the duplicates are moved to the destination folder.
+5. Changed your mind? **Undo last operation** moves them back.
+
+
+### Similar images
+
+In this mode every image format is searched, and the file types filter is hidden.
+Each group shows the resolution of its images and how far each one is from the
+first, in bits (out of 256) and in percent.
+
+| Preset           | Bits | About | Use it to find                                   |
+|------------------|------|-------|--------------------------------------------------|
+| Almost identical | 5    | 2%    | the same picture resized or saved again          |
+| Similar          | 15   | 6%    | also small edits and different compression       |
+| Wide             | 31   | 12%   | more pictures, but check every group carefully   |
+
+Always look at the groups before applying: similar images are not identical, and
+the files you move cannot be told apart from the ones you keep by the program.
+Cropped pictures are not recognized.
+
+The first search of a folder reads every image; the following ones use the cache
+and are much faster. Pictures that are too small, flat or unreadable are not
+compared, and the status line says how many.
 
 
 ## Command line (CLI)
@@ -128,7 +167,8 @@ All the options, with their description, are shown by:
 python3 src/CLI/dupe_sweeper_cli.py --help
 ```
 
-The command line version is in English only.
+The command line version is in English only. The search of similar images is
+available only in the graphical interface for now.
 
 
 ## How it works
@@ -143,6 +183,17 @@ be duplicates in three steps:
 Only files that pass all the steps are reported as duplicates. More details are in
 the [developer documentation](src/README.md).
 
+### Similar images
+
+For the similar images each picture is reduced to a small **fingerprint**: two
+256-bit difference hashes (one horizontal, one vertical) and a coarse color
+signature, computed also for the picture turned and mirrored. Pictures that are too
+small, flat or unreadable are left out, and only pictures with a similar aspect
+ratio are compared. The **threshold** is the number of bits that may differ. In a
+group every picture is close to the first one and to all the others, so a chain of
+slightly different pictures does not end up in one group. The fingerprints are kept
+in a cache, so the files are read again only when they change.
+
 
 ## Settings
 
@@ -151,10 +202,19 @@ The settings window (in the graphical interface) lets you change:
 - the **appearance**: theme and text size;
 - the **language**;
 - the **scan options**: file types to search and hidden files;
+- the **similar images**: order of the criteria that choose the image to keep,
+  search of mirrored images, and the button to empty the cache;
 - the **excluded folders** and names.
 
 The settings are saved and loaded again at the next start. Press **Enter** to save
 and close the window.
+
+The criteria (resolution, metadata, weight, oldest) decide which image of a group
+is proposed to keep: the first criterion wins, the next ones break the ties. The
+weight is compared only between files of the same format. In a group of identical
+images only the date counts. The option of the mirrored images is off by default,
+because it makes the comparison slower. The cache is a single file next to the
+settings file: it can be emptied at any time, and it is rebuilt by the next search.
 
 
 ## Supported languages
